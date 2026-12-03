@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ModuleWorkspace from './ModuleWorkspace'
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, CalendarDays,
   CarFront, ChevronDown, ChevronRight, CircleHelp, ClipboardCheck,
@@ -119,6 +120,7 @@ function App() {
           </div>
         </section>
 
+        {active === 'Dashboard' ? <>
         <section className="metric-grid">
           <Metric title="Total bookings" value="48" change="+12.8%" detail="vs. last week" icon={CalendarDays} tint="blue" trend="up"/>
           <Metric title="Active job cards" value="16" change="+4.2%" detail="vs. last week" icon={Wrench} tint="violet" trend="up"/>
@@ -182,6 +184,7 @@ function App() {
             <Attention icon={CreditCard} title="Payment pending" detail="Invoice #INV-092 · ₹8,500" action="Collect" onClick={() => setActive('Invoices')}/>
           </div>
         </section>
+        </> : <ModuleWorkspace section={active} search={search} />}
         <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> All systems operational</span><span>Dashboard preview · Sample data</span></footer>
       </div>
     </main>
