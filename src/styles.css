@@ -100,3 +100,10 @@
   .nav-link:hover,.shortcut-card:hover,.module-table tbody tr:hover{background:inherit}
   .nav-link:active,.shortcut-card:active,.button:active{opacity:.82}
 }
+
+
+@media(max-width:600px){
+  .search-box input{display:block;width:0;min-width:0;padding:0;opacity:0;pointer-events:none;transition:width .18s ease,opacity .18s ease}
+  .search-box:focus-within input{display:block;width:100%;min-width:0;opacity:1;pointer-events:auto}
+  .search-box:focus-within{justify-content:flex-start}
+}
