@@ -27,6 +27,10 @@ The responsive dashboard foundation is available on `feat/dashboard-foundation`.
 
 **Important:** all dashboard metrics, records and garage/profile details currently use sample data. Module drawers and create forms are previews only; no live backend API is wired yet.
 
+## Branding
+
+The sidebar wordmark and browser favicon share the asset at `public/brand/garagepilot-mark.svg`. Brand name, descriptor and logo path are centralized in `src/brand.tsx`; use `BrandLogo` for any additional logo placement. To replace the logo, swap the SVG at that path (or update `BRAND.logoSrc` once) and all rendered brand marks update together.
+
 ## Product principles
 
 - Preserve the approved goGarageUi visual language while adapting layouts for desktop-first garage operations.
