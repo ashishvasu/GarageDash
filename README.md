@@ -63,6 +63,8 @@ Set `VITE_API_BASE_URL` only after the API contract and authentication review is
 npm run build
 ```
 
+See [API integration notes](docs/api-integration-notes.md) for verified authentication, authorization and controller findings.
+
 ## Integration rules
 
 1. Verify endpoint paths, request/response DTOs, authentication and permissions in garagepilot-backend before integration.
