@@ -12,7 +12,7 @@ GarageDash is a separate application. Do not modify the customer application or 
 
 ## Current implementation
 
-The first responsive dashboard shell is available on `feat/dashboard-foundation`. It includes:
+The responsive dashboard foundation is available on `feat/dashboard-foundation`. It includes:
 - Desktop sidebar and mobile navigation drawer
 - Garage switcher and user profile shell
 - Dashboard KPI cards
@@ -20,8 +20,12 @@ The first responsive dashboard shell is available on `feat/dashboard-foundation`
 - Revenue trend visualization
 - Active job-card progress list
 - Attention queue and quick-action menu
+- Reusable operational workspaces for Bookings, Job Cards, Customers, Vehicles, Work Orders, Quotes & Estimates, Invoices, Payments, Inventory, Pickup & Drop and Staff
+- Reports, Settings and Help & Support overview panels
+- Shared search, status filters, record-detail drawers and create-form previews
+- Dynamic local date and GitHub Actions TypeScript/production-build verification
 
-**Important:** all dashboard metrics, bookings, job cards and garage/profile details currently use clearly marked sample data. No live backend API is wired yet.
+**Important:** all dashboard metrics, records and garage/profile details currently use sample data. Module drawers and create forms are previews only; no live backend API is wired yet.
 
 ## Product principles
 
