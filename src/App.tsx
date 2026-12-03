@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import ModuleWorkspace from './ModuleWorkspace'
+import { BrandLogo } from './brand'
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, CalendarDays,
   CarFront, ChevronDown, ChevronRight, CircleHelp, ClipboardCheck,
@@ -51,8 +52,7 @@ function App() {
   const sidebar = (
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
       <div className="brand">
-        <div className="brand-mark"><Wrench size={20} strokeWidth={2.5} /></div>
-        <div><strong>garage<span>pilot</span></strong><small>GARAGE DASHBOARD</small></div>
+        <BrandLogo />
         <button className="icon-btn mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
       <button className="garage-switch">
