@@ -1,5 +1,3 @@
-import { Wrench } from 'lucide-react'
-
 /**
  * Central brand configuration.
  * To rebrand the dashboard, update this object (and replace the asset at logoSrc).
