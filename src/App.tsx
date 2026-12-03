@@ -42,6 +42,7 @@ function App() {
   const [search, setSearch] = useState('')
   const [showQuick, setShowQuick] = useState(false)
   const [period, setPeriod] = useState('This week')
+  const todayLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toUpperCase()
 
   const pageTitle = active === 'Dashboard' ? 'Good morning, Ashish' : active
   const filteredBookings = bookings.filter(b => [b.id, b.name, b.vehicle, b.service].join(' ').toLowerCase().includes(search.toLowerCase()))
@@ -103,7 +104,7 @@ function App() {
       <div className="content-wrap">
         <section className="welcome-row">
           <div>
-            <div className="eyebrow"><span className="live-dot"/> TUESDAY, 04 DECEMBER 2026</div>
+            <div className="eyebrow"><span className="live-dot"/> {todayLabel}</div>
             <h1>{pageTitle}<span className="wave"> ✨</span></h1>
             <p className="subheading">{active === 'Dashboard' ? "Here's what's happening at your garage today." : `Manage your garage's ${active.toLowerCase()} and keep operations moving.`}</p>
           </div>
