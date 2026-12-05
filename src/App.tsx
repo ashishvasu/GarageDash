@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { garageApi, type Garage, type JwtClaims } from './api'
 import ModuleWorkspace from './ModuleWorkspace'
 import { BrandLogo } from './brand'
 import {
@@ -38,7 +39,14 @@ const jobs = [
 ]
 const money = (n: string) => n
 
-function App() {
+function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promise<void> }) {
+  const garageId = session.garageIds?.[0]
+  const [garage, setGarage] = useState<Garage | null>(null)
+  const [garageError, setGarageError] = useState('')
+  useEffect(() => {
+    if (!garageId) { setGarageError('Your account does not have an active garage membership. Contact your garage administrator.'); return }
+    garageApi.garage(garageId).then(setGarage).catch(error => setGarageError(error instanceof Error ? error.message : 'Unable to load garage'))
+  }, [garageId])
   const [active, setActive] = useState('Dashboard')
   const [mobileOpen, setMobileOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -46,7 +54,7 @@ function App() {
   const [period, setPeriod] = useState('This week')
   const todayLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toUpperCase()
 
-  const pageTitle = active === 'Dashboard' ? 'Good morning, Ashish' : active
+  const pageTitle = active === 'Dashboard' ? `Good morning${garage?.name ? '' : ''}` : active
   const filteredBookings = bookings.filter(b => [b.id, b.name, b.vehicle, b.service].join(' ').toLowerCase().includes(search.toLowerCase()))
 
   const sidebar = (
@@ -57,7 +65,7 @@ function App() {
       </div>
       <button className="garage-switch">
         <div className="garage-avatar">AG</div>
-        <div className="garage-meta"><b>AutoGear Workshop</b><small>Bilaspur, Himachal Pradesh</small></div>
+        <div className="garage-meta"><b>{garage?.name ?? 'Loading garage…'}</b><small>{[garage?.city, garage?.state].filter(Boolean).join(', ') || 'Garage workspace'}</small></div>
         <ChevronDown size={16} />
       </button>
       <nav className="navigation">
@@ -79,8 +87,8 @@ function App() {
         <button className="nav-link" onClick={() => setActive('Help & Support')}><CircleHelp size={18}/><span>Help & Support</span></button>
         <div className="profile-row">
           <div className="profile-avatar">AD</div>
-          <div className="profile-meta"><b>Ashish Dhiman</b><small>Garage owner</small></div>
-          <MoreHorizontal size={18} className="muted"/>
+          <div className="profile-meta"><b>{session.userId ?? session.sub}</b><small>{session.roles?.join(', ') || 'Garage staff'}</small></div>
+          <button className="profile-logout" onClick={() => void onLogout()} title="Sign out">Sign out</button>
         </div>
       </div>
     </aside>
@@ -98,11 +106,13 @@ function App() {
         <div className="topbar-actions">
           <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search anything..." /><kbd>⌘ K</kbd></label>
           <button className="icon-btn notification-btn" aria-label="Notifications"><Bell size={19}/><i/></button>
-          <div className="top-avatar">AD</div>
+          <button className="top-avatar profile-logout" onClick={() => void onLogout()} title="Sign out">OUT</button>
         </div>
       </header>
 
       <div className="content-wrap">
+        {garageError && <div className="api-banner api-banner-error">{garageError}</div>}
+        {!garageError && garage && <div className="api-banner"><span className="live-dot"/> Connected to live backend · {garage.name}</div>}
         <section className="welcome-row">
           <div>
             <div className="eyebrow"><span className="live-dot"/> {todayLabel}</div>
