@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { getApiBaseUrl, login, logout, restoreSession, type JwtClaims } from './api'
 import { BrandLogo } from './brand'
 import { LogIn, ShieldCheck } from 'lucide-react'
