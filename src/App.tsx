@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { garageApi, type Garage, type JwtClaims } from './api'
+import { garageApi, type Garage, type JwtClaims, type JobCard, type Customer, type StockItem } from './api'
 import ModuleWorkspace from './ModuleWorkspace'
 import { BrandLogo } from './brand'
 import {
@@ -26,23 +26,36 @@ const navItems: NavItem[] = [
   { label: 'Staff', icon: ShieldCheck, group: 'OPERATIONS' },
   { label: 'Reports', icon: ChartNoAxesCombined, group: 'OPERATIONS' },
 ]
-const bookings = [
-  { id: 'BK-2048', name: 'Rahul Sharma', vehicle: 'Hyundai Creta · HP 12 AB 4821', service: 'General service', time: '09:30 AM', status: 'Confirmed', initials: 'RS', color: 'blue' },
-  { id: 'BK-2047', name: 'Priya Verma', vehicle: 'Honda City · HP 12 CD 1290', service: 'AC repair', time: '10:30 AM', status: 'Requested', initials: 'PV', color: 'purple' },
-  { id: 'BK-2046', name: 'Aman Thakur', vehicle: 'Maruti Baleno · HP 12 EF 7732', service: 'Brake inspection', time: '11:15 AM', status: 'Confirmed', initials: 'AT', color: 'orange' },
-  { id: 'BK-2045', name: 'Neha Kapoor', vehicle: 'Tata Nexon · HP 12 GH 4418', service: 'Denting & painting', time: '12:00 PM', status: 'In progress', initials: 'NK', color: 'green' },
-]
-const jobs = [
-  { id: 'JC-1082', vehicle: 'Hyundai Creta', customer: 'Rahul Sharma', stage: 'Inspection', progress: 28, tone: 'blue' },
-  { id: 'JC-1081', vehicle: 'Honda Activa', customer: 'Karan Singh', stage: 'Work in progress', progress: 66, tone: 'violet' },
-  { id: 'JC-1079', vehicle: 'Maruti Swift', customer: 'Simran Kaur', stage: 'Ready for delivery', progress: 92, tone: 'green' },
-]
-const money = (n: string) => n
 
 function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promise<void> }) {
   const garageId = session.garageIds?.[0]
   const [garage, setGarage] = useState<Garage | null>(null)
   const [garageError, setGarageError] = useState('')
+  const [dashboardLoading, setDashboardLoading] = useState(false)
+  const [dashboardError, setDashboardError] = useState('')
+  const [dashboardJobs, setDashboardJobs] = useState<JobCard[]>([])
+  const [dashboardCustomers, setDashboardCustomers] = useState<Customer[]>([])
+  const [dashboardInventory, setDashboardInventory] = useState<StockItem[]>([])
+  useEffect(() => {
+    let cancelled = false
+    if (!garageId) return
+    setDashboardLoading(true)
+    setDashboardError('')
+    const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
+    Promise.all([
+      Promise.all(statuses.map(status => garageApi.jobCards(garageId, status))).then(pages => pages.flatMap(page => page.content)),
+      garageApi.customers(garageId),
+      garageApi.inventory(garageId),
+    ]).then(([jobs, customers, inventory]) => {
+      if (cancelled) return
+      setDashboardJobs(jobs)
+      setDashboardCustomers(customers)
+      setDashboardInventory(inventory)
+    }).catch(error => {
+      if (!cancelled) setDashboardError(error instanceof Error ? error.message : 'Unable to load dashboard data')
+    }).finally(() => { if (!cancelled) setDashboardLoading(false) })
+    return () => { cancelled = true }
+  }, [garageId])
   useEffect(() => {
     if (!garageId) { setGarageError('Your account does not have an active garage membership. Contact your garage administrator.'); return }
     garageApi.garage(garageId).then(setGarage).catch(error => setGarageError(error instanceof Error ? error.message : 'Unable to load garage'))
@@ -55,7 +68,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const todayLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toUpperCase()
 
   const pageTitle = active === 'Dashboard' ? `Good morning${garage?.name ? '' : ''}` : active
-  const filteredBookings = bookings.filter(b => [b.id, b.name, b.vehicle, b.service].join(' ').toLowerCase().includes(search.toLowerCase()))
+
 
   const sidebar = (
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
@@ -131,71 +144,37 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         </section>
 
         {active === 'Dashboard' ? <>
+        {dashboardError && <div className="api-banner api-banner-error">{dashboardError}</div>}
         <section className="metric-grid">
-          <Metric title="Total bookings" value="48" change="+12.8%" detail="vs. last week" icon={CalendarDays} tint="blue" trend="up"/>
-          <Metric title="Active job cards" value="16" change="+4.2%" detail="vs. last week" icon={Wrench} tint="violet" trend="up"/>
-          <Metric title="Revenue collected" value={money('₹1,24,500')} change="+8.4%" detail="vs. last week" icon={Wallet} tint="green" trend="up"/>
-          <Metric title="Pending payments" value="₹18,250" change="3 invoices" detail="awaiting payment" icon={CreditCard} tint="amber" trend="flat"/>
+          <Metric title="Job cards" value={dashboardLoading ? '…' : String(dashboardJobs.length)} change="Live API" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
+          <Metric title="Active job cards" value={dashboardLoading ? '…' : String(dashboardJobs.filter(job => ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY'].includes(job.status)).length)} change="Live API" detail="open, in progress & ready" icon={ClipboardCheck} tint="blue" trend="flat"/>
+          <Metric title="Customers" value={dashboardLoading ? '…' : String(dashboardCustomers.length)} change="Live API" detail="garage customers" icon={Users} tint="green" trend="flat"/>
+          <Metric title="Inventory items" value={dashboardLoading ? '…' : String(dashboardInventory.length)} change="Live API" detail="stock records" icon={Package} tint="amber" trend="flat"/>
         </section>
-
         <section className="dashboard-grid">
           <div className="panel bookings-panel">
-            <div className="panel-header">
-              <div><h2>Today's bookings</h2><p>Your garage appointment schedule</p></div>
-              <button className="text-action" onClick={() => setActive('Bookings')}>View all <ArrowRight size={15}/></button>
-            </div>
-            <div className="table-tools"><span className="table-count">4 appointments <span>·</span> Today</span><button className="filter-btn"><SlidersHorizontal size={15}/> Filter</button></div>
-            <div className="table-scroll"><table>
-              <thead><tr><th>Customer & vehicle</th><th>Service</th><th>Time</th><th>Status</th><th></th></tr></thead>
-              <tbody>{filteredBookings.map(b => <tr key={b.id}>
-                <td><div className="customer-cell"><div className={`initials ${b.color}`}>{b.initials}</div><div><b>{b.name}</b><small>{b.vehicle}</small></div></div></td>
-                <td><span className="service-name">{b.service}</span></td><td><span className="time-cell"><Clock3 size={14}/>{b.time}</span></td>
-                <td><Status status={b.status}/></td><td><button className="row-more" aria-label="More actions"><MoreHorizontal size={18}/></button></td>
-              </tr>)}</tbody>
-            </table></div>
-            {filteredBookings.length === 0 && <div className="empty-state">No bookings match “{search}”.</div>}
-            <div className="panel-footer"><span>Showing {filteredBookings.length} of 4 appointments</span><button onClick={() => setActive('Bookings')}>Open booking calendar <ArrowRight size={14}/></button></div>
-          </div>
-
-          <div className="panel revenue-panel">
-            <div className="panel-header"><div><h2>Revenue overview</h2><p>Collected payments over time</p></div><button className="icon-btn subtle"><MoreHorizontal size={18}/></button></div>
-            <div className="revenue-total"><strong>₹1,24,500</strong><span><TrendingUp size={14}/> 8.4%</span></div>
-            <p className="revenue-caption">Total collected this week</p>
-            <div className="chart-area">
-              <div className="chart-y"><span>₹40k</span><span>₹30k</span><span>₹20k</span><span>₹10k</span><span>₹0</span></div>
-              <div className="chart">
-                <div className="chart-grid"><i/><i/><i/><i/><i/></div>
-                <svg viewBox="0 0 440 160" preserveAspectRatio="none" role="img" aria-label="Revenue trend rising over the week">
-                  <defs><linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#3978ed" stopOpacity=".2"/><stop offset="100%" stopColor="#3978ed" stopOpacity="0"/></linearGradient></defs>
-                  <path d="M0 124 C35 118 44 105 74 112 S120 92 148 100 S190 65 220 82 S264 58 294 69 S335 40 366 53 S410 25 440 30 L440 160 L0 160Z" fill="url(#areaFill)"/>
-                  <path d="M0 124 C35 118 44 105 74 112 S120 92 148 100 S190 65 220 82 S264 58 294 69 S335 40 366 53 S410 25 440 30" fill="none" stroke="#3978ed" strokeWidth="3" strokeLinecap="round"/>
-                  <circle cx="440" cy="30" r="5" fill="#3978ed" stroke="white" strokeWidth="3"/>
-                </svg>
-                <div className="chart-x"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-              </div>
-            </div>
-            <div className="revenue-legend"><span><i className="legend-blue"/> This week</span><span><i className="legend-gray"/> Last week</span></div>
-          </div>
-        </section>
-
-        <section className="lower-grid">
-          <div className="panel jobs-panel">
-            <div className="panel-header"><div><h2>Active job cards</h2><p>Track ongoing service work</p></div><button className="text-action" onClick={() => setActive('Job Cards')}>View all <ArrowRight size={15}/></button></div>
-            <div className="job-list">{jobs.map(job => <div className="job-item" key={job.id}>
-              <div className={`job-icon ${job.tone}`}><CarFront size={18}/></div>
-              <div className="job-main"><div className="job-title"><b>{job.vehicle}</b><span>{job.id}</span></div><small>{job.customer}</small><div className="progress-track"><i className={job.tone} style={{width: job.progress + '%'}}/></div></div>
-              <div className="job-stage"><b>{job.progress}%</b><small>{job.stage}</small></div>
-            </div>)}</div>
+            <div className="panel-header"><div><h2>Recent job cards</h2><p>Loaded from your garage backend</p></div><button className="text-action" onClick={() => setActive('Job Cards')}>View all <ArrowRight size={15}/></button></div>
+            {dashboardLoading ? <div className="empty-state">Loading job cards from backend…</div> : dashboardJobs.length === 0 ? <div className="empty-state">No job cards returned by the backend.</div> :
+              <div className="job-list">{dashboardJobs.slice(0,6).map(job => <div className="job-item" key={job.id}>
+                <div className="job-icon blue"><CarFront size={18}/></div>
+                <div className="job-main"><div className="job-title"><b>Job card {job.id.slice(0,8)}</b><span>{job.status.replaceAll('_',' ')}</span></div><small>{job.reportedIssue || job.diagnosis || 'No job notes'}</small></div>
+              </div>)}</div>}
           </div>
           <div className="panel tasks-panel">
-            <div className="panel-header"><div><h2>Needs your attention</h2><p>A few things to keep moving</p></div><span className="attention-count">3</span></div>
-            <Attention icon={Clock3} title="2 booking requests" detail="Waiting for confirmation" action="Review" onClick={() => setActive('Bookings')}/>
-            <Attention icon={Package} title="Low stock alert" detail="Brake pads · 4 units remaining" action="View stock" onClick={() => setActive('Inventory')}/>
-            <Attention icon={CreditCard} title="Payment pending" detail="Invoice #INV-092 · ₹8,500" action="Collect" onClick={() => setActive('Invoices')}/>
+            <div className="panel-header"><div><h2>Inventory watch</h2><p>Stock levels from backend</p></div><span className="attention-count">{dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).length}</span></div>
+            {dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).slice(0,5).map(item => <Attention key={item.id} icon={Package} title={item.name} detail={item.quantityOnHand + ' units remaining · reorder at ' + item.reorderLevel} action="View stock" onClick={() => setActive('Inventory')}/>)}
+            {!dashboardLoading && dashboardInventory.every(item => item.quantityOnHand > item.reorderLevel) && <div className="empty-state">No low-stock items reported by the backend.</div>}
           </div>
         </section>
-        </> : <ModuleWorkspace section={active} search={search} />}
-        <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> All systems operational</span><span>Dashboard preview · Sample data</span></footer>
+        <section className="panel" style={{padding:20,marginTop:20}}>
+          <div className="panel-header"><div><h2>Not connected to backend yet</h2><p>These figures are intentionally not shown until real APIs are available.</p></div></div>
+          <div className="module-shortcuts">
+            <div className="shortcut-card"><span>Bookings</span><small>No garage bookings-list API is currently available in the verified backend contract.</small></div>
+            <div className="shortcut-card"><span>Revenue & payments</span><small>No verified garage-level collections or revenue-summary API is connected yet.</small></div>
+          </div>
+        </section>
+        </> : <ModuleWorkspace section={active} search={search} garageId={garageId} />}
+        <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> All systems operational</span><span>{dashboardLoading ? "Syncing backend data…" : "Live API workspace"}</span></footer>
       </div>
     </main>
   </div>
