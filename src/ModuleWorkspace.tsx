@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { garageApi, type JobCard } from './api'
 import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
 
 type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string }
@@ -79,54 +80,77 @@ const icons: Record<string, typeof CalendarDays> = {
   Reports: ChartNoAxesCombined, Settings, 'Help & Support': CircleHelp,
 }
 
-export default function ModuleWorkspace({ section, search }: { section: string; search: string }) {
+export default function ModuleWorkspace({ section, search, garageId }: { section: string; search: string; garageId?: string }) {
   const [filter, setFilter] = useState('All statuses')
   const [selected, setSelected] = useState<RecordItem | null>(null)
   const [creating, setCreating] = useState(false)
-  const records = datasets[section] ?? []
-  const statuses = Array.from(new Set(records.map((record) => record.status)))
-  const visible = useMemo(() => records.filter((record) =>
+  const [liveRecords, setLiveRecords] = useState<RecordItem[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const liveSections = ['Job Cards', 'Customers', 'Inventory', 'Staff']
+
+  useEffect(() => {
+    let cancelled = false
+    setLiveRecords(null)
+    setError('')
+    if (!garageId || !liveSections.includes(section)) return
+    setLoading(true)
+    const load = async (): Promise<RecordItem[]> => {
+      if (section === 'Customers') {
+        const rows = await garageApi.customers(garageId)
+        return rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone || row.email || 'No contact details', detail: row.email || 'Garage customer', status: 'ACTIVE' }))
+      }
+      if (section === 'Inventory') {
+        const rows = await garageApi.inventory(garageId)
+        return rows.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
+      }
+      if (section === 'Staff') {
+        const rows = await garageApi.staff(garageId)
+        return rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone, detail: row.role, status: row.active ? 'ACTIVE' : 'INACTIVE' }))
+      }
+      const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
+      const pages = await Promise.all(statuses.map(status => garageApi.jobCards(garageId, status)))
+      return pages.flatMap(page => page.content).map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
+    }
+    load().then(rows => { if (!cancelled) setLiveRecords(rows) })
+      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load records') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [section, garageId])
+
+  const records = liveSections.includes(section) ? (liveRecords ?? []) : (datasets[section] ?? [])
+  const statuses = Array.from(new Set(records.map(record => record.status)))
+  const visible = useMemo(() => records.filter(record =>
     (filter === 'All statuses' || record.status === filter) &&
     [record.id, record.title, record.subtitle, record.detail].join(' ').toLowerCase().includes(search.toLowerCase())
   ), [records, filter, search])
   const Icon = icons[section] ?? Settings
 
   return <section className="module-workspace">
-    <div className="module-intro">
-      <div className="module-icon"><Icon size={21}/></div>
-      <div><h2>{section}</h2><p>{descriptions[section] ?? 'Review performance and operational trends for your garage.'}</p></div>
-    </div>
+    <div className="module-intro"><div className="module-icon"><Icon size={21}/></div><div><h2>{section}</h2><p>{descriptions[section] ?? 'Review performance and operational trends for your garage.'}</p></div></div>
     {section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
-      <div className="module-shortcuts">
-        {(section === 'Settings'
-          ? [['Garage profile','Business details, contact information and address'],['Services & pricing','Configure services offered by this garage'],['Working hours & capacity','Set operating hours, closures and slot capacity'],['Team & permissions','Manage team access and role permissions']]
-          : section === 'Help & Support'
-          ? [['Getting started','Learn the daily workflow for your garage'],['Bookings & job cards','Understand the service lifecycle'],['Billing & payments','Help with invoices, collections and reconciliation'],['Contact support','Get help with a product issue']]
-          : [['Booking performance','Volume, confirmation and cancellation trends'],['Revenue summary','Collections and outstanding payments'],['Workshop productivity','Job card turnaround and workload'],['Inventory movement','Stock usage and reorder signals']]
-        ).map(([heading, body]) => <button className="shortcut-card" key={heading} onClick={() => setSelected({id: 'PREVIEW', title: heading, subtitle: section, detail: body, status: 'PREVIEW'})}><span>{heading}</span><small>{body}</small><ArrowRight size={17}/></button>)}
-      </div>
+      <div className="module-shortcuts">{(section === 'Settings'
+        ? [['Garage profile','Business details, contact information and address'],['Services & pricing','Configure services offered by this garage'],['Working hours & capacity','Set operating hours, closures and slot capacity'],['Team & permissions','Manage team access and role permissions']]
+        : section === 'Help & Support'
+        ? [['Getting started','Learn the daily workflow for your garage'],['Bookings & job cards','Understand the service lifecycle'],['Billing & payments','Help with invoices, collections and reconciliation'],['Contact support','Get help with a product issue']]
+        : [['Booking performance','Volume, confirmation and cancellation trends'],['Revenue summary','Collections and outstanding payments'],['Workshop productivity','Job card turnaround and workload'],['Inventory movement','Stock usage and reorder signals']]
+      ).map(([heading, body]) => <button className="shortcut-card" key={heading} onClick={() => setSelected({id:'PREVIEW',title:heading,subtitle:section,detail:body,status:'PREVIEW'})}><span>{heading}</span><small>{body}</small><ArrowRight size={17}/></button>)}</div>
     ) : (
       <div className="panel module-list-panel">
-        <div className="module-list-header">
-          <div><h2>All {section.toLowerCase()}</h2><p>{records.length} sample records · Preview environment</p></div>
-          <div className="module-controls">
-            <label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
-            <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16}/> Create new</button>
-          </div>
+        <div className="module-list-header"><div><h2>All {section.toLowerCase()}</h2><p>{liveSections.includes(section) ? (loading ? 'Loading from backend…' : error ? 'Backend request failed' : records.length + ' live records') : records.length + ' sample records · API not connected'}</p></div>
+          <div className="module-controls"><label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event => setFilter(event.target.value)}><option>All statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16}/> Create new</button></div>
         </div>
+        {error && <div className="api-banner api-banner-error">{error}</div>}
         <div className="module-table-scroll"><table className="module-table"><thead><tr><th>REFERENCE</th><th>RECORD</th><th>DETAILS</th><th>STATUS</th><th>AMOUNT</th><th/></tr></thead>
-          <tbody>{visible.map((record) => <tr key={record.id} onClick={() => setSelected(record)}><td><b className="module-record-id">{record.id}</b></td><td><b className="module-record-title">{record.title}</b><small>{record.subtitle}</small></td><td>{record.detail}</td><td><span className={'module-status ' + record.status.toLowerCase().replaceAll('_', '-').replaceAll(' ', '-')}>{record.status.replaceAll('_', ' ')}</span></td><td>{record.amount ?? '—'}</td><td><button className="module-view" aria-label={'View ' + record.id} onClick={(event) => { event.stopPropagation(); setSelected(record) }}><Eye size={16}/></button></td></tr>)}</tbody>
-        </table>{visible.length === 0 && <div className="module-empty"><Search size={20}/>No records match your search.</div>}</div>
-        <div className="module-list-footer"><span>Showing {visible.length} of {records.length} sample records</span><span>Live API connection pending</span></div>
+          <tbody>{visible.map(record => <tr key={record.id} onClick={() => setSelected(record)}><td><b className="module-record-id">{record.id}</b></td><td><b className="module-record-title">{record.title}</b><small>{record.subtitle}</small></td><td>{record.detail}</td><td><span className={'module-status ' + record.status.toLowerCase().replaceAll('_','-').replaceAll(' ','-')}>{record.status.replaceAll('_',' ')}</span></td><td>{record.amount ?? '—'}</td><td><button className="module-view" aria-label={'View ' + record.id} onClick={event => {event.stopPropagation();setSelected(record)}}><Eye size={16}/></button></td></tr>)}</tbody>
+        </table>{!loading && visible.length === 0 && <div className="module-empty"><Search size={20}/>{error ? 'Records could not be loaded.' : 'No records available.'}</div>}</div>
+        <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records' : 'sample records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'API integration pending'}</span></div>
       </div>
     )}
-    {(selected || creating) && <div className="module-overlay" onClick={() => { setSelected(null); setCreating(false) }}>
-      <aside className="module-drawer" onClick={(event) => event.stopPropagation()}>
-        <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/, '').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => { setSelected(null); setCreating(false) }} aria-label="Close"><X size={19}/></button></div>
-        {creating ? <><p className="module-drawer-copy">This is a UI preview only. Real record creation will be enabled after the API and permission contracts are verified.</p><label className="module-field">Name or reference<input placeholder="Enter a name or reference"/></label><label className="module-field">Notes<textarea rows={4} placeholder="Add relevant details"/></label></> : <><h3>{selected?.title}</h3><p className="module-drawer-copy">{selected?.subtitle}</p><div className="module-detail-block"><small>Details</small><b>{selected?.detail}</b></div><div className="module-detail-block"><small>Status</small><b>{selected?.status}</b></div>{selected?.amount && <div className="module-detail-block"><small>Amount / quantity</small><b>{selected.amount}</b></div>}</>}
-        <div className="module-demo-note">Sample content only. No backend data has been changed.</div>
-        <button className="button button-primary module-drawer-action" onClick={() => { setSelected(null); setCreating(false) }}>Close preview</button>
-      </aside>
-    </div>}
+    {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
+      <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
+      {creating ? <><p className="module-drawer-copy">Create actions will be enabled when the backend workflow and permission contract are verified.</p><label className="module-field">Name or reference<input placeholder="Enter a name or reference"/></label><label className="module-field">Notes<textarea rows={4} placeholder="Add relevant details"/></label></> : <><h3>{selected?.title}</h3><p className="module-drawer-copy">{selected?.subtitle}</p><div className="module-detail-block"><small>Details</small><b>{selected?.detail}</b></div><div className="module-detail-block"><small>Status</small><b>{selected?.status}</b></div>{selected?.amount && <div className="module-detail-block"><small>Amount / quantity</small><b>{selected.amount}</b></div>}</>}
+      <div className="module-demo-note">{liveSections.includes(section) ? 'Live backend data. Mutations are not enabled in this view.' : 'Preview content only. No backend data has been changed.'}</div><button className="button button-primary module-drawer-action" onClick={() => {setSelected(null);setCreating(false)}}>Close</button>
+    </aside></div>}
   </section>
 }
