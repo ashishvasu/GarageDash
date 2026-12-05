@@ -118,7 +118,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     return () => { cancelled = true }
   }, [section, garageId])
 
-  const records = liveSections.includes(section) ? (liveRecords ?? []) : (datasets[section] ?? [])
+  const records = liveSections.includes(section) ? (liveRecords ?? []) : []
   const statuses = Array.from(new Set(records.map(record => record.status)))
   const visible = useMemo(() => records.filter(record =>
     (filter === 'All statuses' || record.status === filter) &&
@@ -137,20 +137,20 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       ).map(([heading, body]) => <button className="shortcut-card" key={heading} onClick={() => setSelected({id:'PREVIEW',title:heading,subtitle:section,detail:body,status:'PREVIEW'})}><span>{heading}</span><small>{body}</small><ArrowRight size={17}/></button>)}</div>
     ) : (
       <div className="panel module-list-panel">
-        <div className="module-list-header"><div><h2>All {section.toLowerCase()}</h2><p>{liveSections.includes(section) ? (loading ? 'Loading from backend…' : error ? 'Backend request failed' : records.length + ' live records') : records.length + ' sample records · API not connected'}</p></div>
+        <div className="module-list-header"><div><h2>All {section.toLowerCase()}</h2><p>{liveSections.includes(section) ? (loading ? 'Loading from backend…' : error ? 'Backend request failed' : records.length + ' live records')  : 'Backend API not connected'}</p></div>
           <div className="module-controls"><label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event => setFilter(event.target.value)}><option>All statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16}/> Create new</button></div>
         </div>
         {error && <div className="api-banner api-banner-error">{error}</div>}
         <div className="module-table-scroll"><table className="module-table"><thead><tr><th>REFERENCE</th><th>RECORD</th><th>DETAILS</th><th>STATUS</th><th>AMOUNT</th><th/></tr></thead>
           <tbody>{visible.map(record => <tr key={record.id} onClick={() => setSelected(record)}><td><b className="module-record-id">{record.id}</b></td><td><b className="module-record-title">{record.title}</b><small>{record.subtitle}</small></td><td>{record.detail}</td><td><span className={'module-status ' + record.status.toLowerCase().replaceAll('_','-').replaceAll(' ','-')}>{record.status.replaceAll('_',' ')}</span></td><td>{record.amount ?? '—'}</td><td><button className="module-view" aria-label={'View ' + record.id} onClick={event => {event.stopPropagation();setSelected(record)}}><Eye size={16}/></button></td></tr>)}</tbody>
         </table>{!loading && visible.length === 0 && <div className="module-empty"><Search size={20}/>{error ? 'Records could not be loaded.' : 'No records available.'}</div>}</div>
-        <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records' : 'sample records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'API integration pending'}</span></div>
+        <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records' : 'records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'No backend endpoint connected'}</span></div>
       </div>
     )}
     {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
       <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
       {creating ? <><p className="module-drawer-copy">Create actions will be enabled when the backend workflow and permission contract are verified.</p><label className="module-field">Name or reference<input placeholder="Enter a name or reference"/></label><label className="module-field">Notes<textarea rows={4} placeholder="Add relevant details"/></label></> : <><h3>{selected?.title}</h3><p className="module-drawer-copy">{selected?.subtitle}</p><div className="module-detail-block"><small>Details</small><b>{selected?.detail}</b></div><div className="module-detail-block"><small>Status</small><b>{selected?.status}</b></div>{selected?.amount && <div className="module-detail-block"><small>Amount / quantity</small><b>{selected.amount}</b></div>}</>}
-      <div className="module-demo-note">{liveSections.includes(section) ? 'Live backend data. Mutations are not enabled in this view.' : 'Preview content only. No backend data has been changed.'}</div><button className="button button-primary module-drawer-action" onClick={() => {setSelected(null);setCreating(false)}}>Close</button>
+      <div className="module-demo-note">{liveSections.includes(section) ? 'Live backend data. Mutations are not enabled in this view.' : 'No backend API is connected for this module. This is not live data.'}</div><button className="button button-primary module-drawer-action" onClick={() => {setSelected(null);setCreating(false)}}>Close</button>
     </aside></div>}
   </section>
 }
