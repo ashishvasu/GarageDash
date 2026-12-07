@@ -100,7 +100,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         <button className="nav-link" onClick={() => setActive('Help & Support')}><CircleHelp size={18}/><span>Help & Support</span></button>
         <div className="profile-row">
           <div className="profile-avatar">AD</div>
-          <div className="profile-meta"><b>{session.userId ?? session.sub}</b><small>{session.roles?.join(', ') || 'Garage staff'}</small></div>
+          <div className="profile-meta"><b>Garage team</b><small>{session.roles?.join(', ') || 'Staff account'}</small></div>
           <button className="profile-logout" onClick={() => void onLogout()} title="Sign out">Sign out</button>
         </div>
       </div>
@@ -119,7 +119,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         <div className="topbar-actions">
           <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search anything..." /><kbd>⌘ K</kbd></label>
           <button className="icon-btn notification-btn" aria-label="Notifications"><Bell size={19}/><i/></button>
-          <button className="top-avatar profile-logout" onClick={() => void onLogout()} title="Sign out">OUT</button>
+          
         </div>
       </header>
 
