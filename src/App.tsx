@@ -43,7 +43,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
     setDashboardError('')
     const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
     Promise.all([
-      Promise.all(statuses.map(status => garageApi.jobCards(garageId, status))).then(pages => pages.flatMap(page => page.content)),
+      garageApi.jobCards(garageId, statuses).then(page => page.content),
       garageApi.customers(garageId),
       garageApi.inventory(garageId),
     ]).then(([jobs, customers, inventory]) => {
