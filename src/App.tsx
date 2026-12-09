@@ -57,9 +57,23 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
     return () => { cancelled = true }
   }, [garageId])
   useEffect(() => {
-    if (!garageId) { setGarageError('Your account does not have an active garage membership. Contact your garage administrator.'); return }
-    garageApi.garage(garageId).then(setGarage).catch(error => setGarageError(error instanceof Error ? error.message : 'Unable to load garage'))
-  }, [garageId])
+    let cancelled = false
+    setGarage(null)
+    setGarageError('')
+    if (!garageId) {
+      const roles = session.roles ?? []
+      const staffRoles = ['OWNER', 'MANAGER', 'STAFF']
+      const customerOnly = roles.includes('CUSTOMER') && !roles.some(role => staffRoles.includes(role))
+      setGarageError(customerOnly
+        ? 'You are signed in with a customer account. Sign out and use your garage staff/owner account to access GarageDash.'
+        : 'This account has no active garage membership. Ask a garage owner to activate your staff membership.')
+      return () => { cancelled = true }
+    }
+    garageApi.garage(garageId)
+      .then(value => { if (!cancelled) setGarage(value) })
+      .catch(error => { if (!cancelled) setGarageError(error instanceof Error ? error.message : 'Unable to load garage') })
+    return () => { cancelled = true }
+  }, [garageId, session.roles])
   const [active, setActive] = useState('Dashboard')
   const [mobileOpen, setMobileOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -78,7 +92,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
       </div>
       <button className="garage-switch">
         <div className="garage-avatar">AG</div>
-        <div className="garage-meta"><b>{garage?.name ?? 'Loading garage…'}</b><small>{[garage?.city, garage?.state].filter(Boolean).join(', ') || 'Garage workspace'}</small></div>
+        <div className="garage-meta"><b>{garage?.name ?? (garageError ? 'Garage unavailable' : 'Loading garage…')}</b><small>{[garage?.city, garage?.state].filter(Boolean).join(', ') || (garageError ? 'Check account access' : 'Garage workspace')}</small></div>
         <ChevronDown size={16} />
       </button>
       <nav className="navigation">
@@ -99,8 +113,8 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         <button className="nav-link" onClick={() => setActive('Settings')}><Settings size={18}/><span>Settings</span></button>
         <button className="nav-link" onClick={() => setActive('Help & Support')}><CircleHelp size={18}/><span>Help & Support</span></button>
         <div className="profile-row">
-          <div className="profile-avatar">AD</div>
-          <div className="profile-meta"><b>Garage team</b><small>{session.roles?.join(', ') || 'Staff account'}</small></div>
+          <div className="profile-avatar">{(session.userId || session.sub || 'U').slice(0, 2).toUpperCase()}</div>
+          <div className="profile-meta"><b>{session.roles?.includes('CUSTOMER') && !session.roles.some(role => ['OWNER','MANAGER','STAFF'].includes(role)) ? 'Customer account' : 'Garage team'}</b><small>{session.roles?.join(', ') || 'Staff account'}</small></div>
           <button className="profile-logout" onClick={() => void onLogout()} title="Sign out">Sign out</button>
         </div>
       </div>
