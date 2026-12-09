@@ -109,8 +109,8 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         return rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone, detail: row.role, status: row.active ? 'ACTIVE' : 'INACTIVE' }))
       }
       const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
-      const pages = await Promise.all(statuses.map(status => garageApi.jobCards(garageId, status)))
-      return pages.flatMap(page => page.content).map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
+      const page = await garageApi.jobCards(garageId, statuses)
+      return page.content.map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
     }
     load().then(rows => { if (!cancelled) setLiveRecords(rows) })
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load records') })
