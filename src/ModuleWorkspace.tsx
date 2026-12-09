@@ -5,58 +5,6 @@ import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, User
 
 type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string }
 
-const datasets: Record<string, RecordItem[]> = {
-  Bookings: [
-    { id: 'BK-2048', title: 'Rahul Sharma', subtitle: 'Hyundai Creta · HP 12 AB 4821', detail: 'General service · Today, 09:30 AM', status: 'CONFIRMED' },
-    { id: 'BK-2047', title: 'Priya Verma', subtitle: 'Honda City · HP 12 CD 1290', detail: 'AC repair · Today, 10:30 AM', status: 'REQUESTED' },
-    { id: 'BK-2046', title: 'Aman Thakur', subtitle: 'Maruti Baleno · HP 12 EF 7732', detail: 'Brake inspection · Today, 11:15 AM', status: 'CONFIRMED' },
-    { id: 'BK-2045', title: 'Neha Kapoor', subtitle: 'Tata Nexon · HP 12 GH 4418', detail: 'Denting & painting · Today, 12:00 PM', status: 'COMPLETED' },
-  ],
-  'Job Cards': [
-    { id: 'JC-1082', title: 'Hyundai Creta', subtitle: 'Rahul Sharma · HP 12 AB 4821', detail: 'Inspection · Opened today', status: 'OPEN' },
-    { id: 'JC-1081', title: 'Honda Activa', subtitle: 'Karan Singh · HP 12 KL 2210', detail: 'General service · In workshop', status: 'IN_PROGRESS' },
-    { id: 'JC-1079', title: 'Maruti Swift', subtitle: 'Simran Kaur · HP 12 MN 5521', detail: 'Ready for delivery', status: 'READY_FOR_DELIVERY' },
-  ],
-  Customers: [
-    { id: 'CUS-1024', title: 'Rahul Sharma', subtitle: '+91 98XXXXXX21', detail: '4 visits · Last visit today', status: 'ACTIVE' },
-    { id: 'CUS-1023', title: 'Priya Verma', subtitle: '+91 98XXXXXX42', detail: '2 visits · Last visit 18 Nov', status: 'ACTIVE' },
-    { id: 'CUS-1022', title: 'Aman Thakur', subtitle: '+91 98XXXXXX63', detail: '1 visit · Last visit 12 Nov', status: 'ACTIVE' },
-  ],
-  Vehicles: [
-    { id: 'VH-3102', title: 'Hyundai Creta', subtitle: 'HP 12 AB 4821 · Rahul Sharma', detail: 'Petrol · 2022', status: 'ACTIVE' },
-    { id: 'VH-3101', title: 'Honda City', subtitle: 'HP 12 CD 1290 · Priya Verma', detail: 'Petrol · 2021', status: 'ACTIVE' },
-    { id: 'VH-3100', title: 'Maruti Baleno', subtitle: 'HP 12 EF 7732 · Aman Thakur', detail: 'Petrol · 2023', status: 'ACTIVE' },
-  ],
-  'Work Orders': [
-    { id: 'WO-501', title: 'Brake pad replacement', subtitle: 'JC-1082 · Hyundai Creta', detail: 'Assigned to Rakesh · 3 tasks', status: 'OPEN' },
-    { id: 'WO-500', title: 'Periodic service', subtitle: 'JC-1081 · Honda Activa', detail: 'Assigned to Mohit · 5 tasks', status: 'IN_PROGRESS' },
-  ],
-  'Quotes & Estimates': [
-    { id: 'QT-208', title: 'Hyundai Creta · Rahul Sharma', subtitle: 'JC-1082', detail: 'Sent today · Awaiting customer', status: 'SENT', amount: '₹12,400' },
-    { id: 'QT-207', title: 'Honda Activa · Karan Singh', subtitle: 'JC-1081', detail: 'Approved · 29 Nov', status: 'APPROVED', amount: '₹3,250' },
-  ],
-  Invoices: [
-    { id: 'INV-092', title: 'Rahul Sharma', subtitle: 'Hyundai Creta · JC-1082', detail: 'Due today', status: 'ISSUED', amount: '₹8,500' },
-    { id: 'INV-091', title: 'Priya Verma', subtitle: 'Honda City · JC-1078', detail: 'Paid · 30 Nov', status: 'PAID', amount: '₹6,200' },
-  ],
-  Payments: [
-    { id: 'PAY-402', title: 'Rahul Sharma', subtitle: 'Invoice INV-092 · UPI', detail: 'Received today · 10:14 AM', status: 'PENDING', amount: '₹8,500' },
-    { id: 'PAY-401', title: 'Priya Verma', subtitle: 'Invoice INV-091 · Cash', detail: 'Received 30 Nov', status: 'COMPLETED', amount: '₹6,200' },
-  ],
-  Inventory: [
-    { id: 'PRT-042', title: 'Front brake pads', subtitle: 'BP-220 · Parts', detail: 'Reorder level: 10 units', status: 'LOW STOCK', amount: '4 units' },
-    { id: 'PRT-041', title: 'Engine oil 5W-30', subtitle: 'EO-530 · Consumable', detail: 'Reorder level: 8 units', status: 'IN STOCK', amount: '24 units' },
-  ],
-  'Pickup & Drop': [
-    { id: 'TR-083', title: 'Rahul Sharma', subtitle: 'Pickup · Hyundai Creta', detail: 'Today · 08:45 AM · Driver: Rakesh', status: 'PICKED_UP' },
-    { id: 'TR-082', title: 'Simran Kaur', subtitle: 'Drop · Maruti Swift', detail: 'Today · 05:30 PM · Driver: Mohit', status: 'SCHEDULED' },
-  ],
-  Staff: [
-    { id: 'ST-014', title: 'Rakesh Kumar', subtitle: 'Mechanic', detail: 'Joined 12 Mar 2025', status: 'ACTIVE' },
-    { id: 'ST-013', title: 'Mohit Sharma', subtitle: 'Service advisor', detail: 'Joined 08 Jan 2025', status: 'ACTIVE' },
-  ],
-}
-
 const descriptions: Record<string, string> = {
   Bookings: 'Review requests, confirm appointments and manage your daily schedule.',
   'Job Cards': 'Track each vehicle from check-in through service completion.',
