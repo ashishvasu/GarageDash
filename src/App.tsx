@@ -5,9 +5,9 @@ import { BrandLogo } from './brand'
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, CalendarDays,
   CarFront, ChevronDown, ChevronRight, CircleHelp, ClipboardCheck,
-  Clock3, CreditCard, Gauge, LayoutDashboard, Menu, MoreHorizontal,
+  Clock3, Gauge, LayoutDashboard, Menu,
   Package, Plus, Search, Settings, ShieldCheck, Users, Wrench,
-  X, TrendingUp, SlidersHorizontal, Truck, Wallet, FileText, ChartNoAxesCombined,
+  X, Truck, Wallet, FileText, ChartNoAxesCombined,
 } from 'lucide-react'
 
 type NavItem = { label: string; icon: typeof LayoutDashboard; group: string }
@@ -196,10 +196,6 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
 
 function Metric({title, value, change, detail, icon: Icon, tint, trend}: {title:string; value:string; change:string; detail:string; icon:typeof Gauge; tint:string; trend:string}) {
   return <div className="metric-card"><div className="metric-top"><span>{title}</span><div className={`metric-icon ${tint}`}><Icon size={18}/></div></div><div className="metric-value">{value}</div><div className="metric-foot">{trend === 'up' ? <ArrowUpRight size={15}/> : <Activity size={14}/>}<b className={trend === 'up' ? 'positive' : 'neutral'}>{change}</b><span>{detail}</span></div></div>
-}
-function Status({status}:{status:string}) {
-  const cls = status.toLowerCase().replaceAll(' ', '-')
-  return <span className={`status-pill ${cls}`}><i/>{status}</span>
 }
 function Attention({icon:Icon,title,detail,action,onClick}:{icon:typeof Clock3;title:string;detail:string;action:string;onClick:()=>void}) {
   return <div className="attention-row"><div className="attention-icon"><Icon size={17}/></div><div className="attention-copy"><b>{title}</b><small>{detail}</small></div><button onClick={onClick}>{action}<ChevronRight size={14}/></button></div>
