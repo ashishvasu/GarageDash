@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import { garageApi, type JobCard, type Customer, type Vehicle } from './api'
 import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
 
@@ -148,7 +149,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     return () => { cancelled = true }
   }, [garageId, customerId])
 
-  async function submitJobCard(event: React.FormEvent<HTMLFormElement>) {
+  async function submitJobCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!garageId || !customerId || !vehicleId) return
     setSaving(true); setMutationError(''); setMutationMessage('')
