@@ -82,7 +82,12 @@ export type GarageUser = { id: string; userId: string; garageId: string; name: s
 export const garageApi = {
   garage: (id: string) => apiRequest<Garage>(`/api/v1/garages/${id}`),
   capabilities: (id: string) => apiRequest<Capability[]>(`/api/v1/garages/${id}/capabilities`),
-  jobCards: (id: string, status: JobCard['status'], page = 0, size = 50) => apiRequest<Page<JobCard>>(`/api/v1/garages/${id}/job-cards?status=${status}&page=${page}&size=${size}`),
+  jobCards: (id: string, statuses?: JobCard['status'][] | JobCard['status'], page = 0, size = 50) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    if (Array.isArray(statuses)) statuses.forEach(status => params.append('statuses', status))
+    else if (statuses) params.set('status', statuses)
+    return apiRequest<Page<JobCard>>(`/api/v1/garages/${id}/job-cards?${params.toString()}`)
+  },
   customers: (id: string, page = 0, size = 50) => apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?page=${page}&size=${size}`),
   inventory: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/items`),
   lowStock: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/low-stock`),
