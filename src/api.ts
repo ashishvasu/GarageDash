@@ -76,6 +76,7 @@ export type Capability = { key: string; name: string; description?: string; enab
 export type JobCard = { id: string; garageId: string; bookingId?: string; customerId: string; vehicleId: string; status: 'OPEN'|'IN_PROGRESS'|'READY_FOR_DELIVERY'|'CLOSED'|'CANCELLED'; odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string; createdAt: string; updatedAt: string }
 export type Page<T> = { content: T[]; page: number; size: number; totalElements: number; totalPages: number; hasNext: boolean }
 export type Customer = { id: string; name: string; phone?: string; email?: string }
+export type Vehicle = { id: string; customerId: string; registrationNumber: string; make: string; model: string; variant?: string; manufacturingYear?: number; fuelType?: string; vin?: string; odometerReading: number; active: boolean; vehicleType?: string }
 export type StockItem = { id: string; garageId: string; sku: string; name: string; brand?: string; category?: string; unitPrice: number; quantityOnHand: number; reorderLevel: number; active: boolean }
 export type GarageUser = { id: string; userId: string; garageId: string; name: string; phone: string; email?: string; role: string; active: boolean }
 
@@ -92,5 +93,9 @@ export const garageApi = {
   inventory: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/items`),
   lowStock: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/low-stock`),
   staff: (id: string) => apiRequest<GarageUser[]>(`/api/v1/garages/${id}/users`),
+  createJobCard: (garageId: string, request: { customerId: string; vehicleId: string; odometerReading?: number; reportedIssue?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards`, { method: 'POST', body: JSON.stringify(request) }),
+  jobCard: (garageId: string, jobCardId: string) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}`),
+  updateJobCard: (garageId: string, jobCardId: string, request: { odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}`, { method: 'PUT', body: JSON.stringify(request) }),
   updateJobCardStatus: (garageId: string, jobCardId: string, status: JobCard['status']) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  vehicles: (garageId: string, customerId: string) => apiRequest<Vehicle[]>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles`),
 }
