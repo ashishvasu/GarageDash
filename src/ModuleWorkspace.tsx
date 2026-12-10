@@ -55,6 +55,20 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [bookingRecord, setBookingRecord] = useState<Booking | null>(null)
   const [bookingLookupId, setBookingLookupId] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerEmail, setCustomerEmail] = useState('')
+  const [inventorySku, setInventorySku] = useState('')
+  const [inventoryName, setInventoryName] = useState('')
+  const [inventoryBrand, setInventoryBrand] = useState('')
+  const [inventoryCategory, setInventoryCategory] = useState('')
+  const [inventoryPrice, setInventoryPrice] = useState('')
+  const [inventoryQuantity, setInventoryQuantity] = useState('0')
+  const [inventoryReorder, setInventoryReorder] = useState('0')
+  const [staffName, setStaffName] = useState('')
+  const [staffPhone, setStaffPhone] = useState('')
+  const [staffEmail, setStaffEmail] = useState('')
+  const [staffRole, setStaffRole] = useState('STAFF')
   const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
 
   useEffect(() => {
@@ -151,6 +165,48 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     finally { setSaving(false) }
   }
 
+  async function submitCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const created = await garageApi.createCustomer(garageId, { name: customerName.trim(), phone: customerPhone.trim(), email: customerEmail.trim() || undefined })
+      const row: RecordItem = { id: created.id, title: created.name, subtitle: created.phone || created.email || 'No contact details', detail: created.email || 'Garage customer', status: 'ACTIVE' }
+      setLiveRecords(current => [row, ...(current ?? []).filter(item => item.id !== row.id)])
+      setMutationMessage('Customer created and linked to this garage.')
+      setCreating(false); setCustomerName(''); setCustomerPhone(''); setCustomerEmail('')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to create customer') }
+    finally { setSaving(false) }
+  }
+
+  async function submitInventory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const created = await garageApi.createInventoryItem(garageId, { sku: inventorySku.trim(), name: inventoryName.trim(), brand: inventoryBrand.trim() || undefined, category: inventoryCategory.trim() || undefined, unitPrice: Math.round(Number(inventoryPrice) * 100), quantity: Number(inventoryQuantity), reorderLevel: Number(inventoryReorder) })
+      const row: RecordItem = { id: created.id, title: created.name, subtitle: [created.sku, created.brand, created.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + created.reorderLevel, status: created.quantityOnHand <= created.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: created.quantityOnHand + ' units' }
+      setLiveRecords(current => [row, ...(current ?? []).filter(item => item.id !== row.id)])
+      setMutationMessage('Inventory item created.')
+      setCreating(false); setInventorySku(''); setInventoryName(''); setInventoryBrand(''); setInventoryCategory(''); setInventoryPrice(''); setInventoryQuantity('0'); setInventoryReorder('0')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to create inventory item') }
+    finally { setSaving(false) }
+  }
+
+  async function submitStaff(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const created = await garageApi.createStaff(garageId, { name: staffName.trim(), phone: staffPhone.trim(), email: staffEmail.trim() || undefined, role: staffRole })
+      const row: RecordItem = { id: created.id, title: created.name, subtitle: created.phone, detail: created.role, status: created.active ? 'ACTIVE' : 'INACTIVE' }
+      setLiveRecords(current => [row, ...(current ?? []).filter(item => item.id !== row.id)])
+      setMutationMessage('Staff member added.')
+      setCreating(false); setStaffName(''); setStaffPhone(''); setStaffEmail(''); setStaffRole('STAFF')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to add staff member') }
+    finally { setSaving(false) }
+  }
+
   async function submitJobCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!garageId || !customerId || !vehicleId) return
@@ -236,7 +292,33 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     )}
     {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
       <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
-      {creating && section === 'Bookings' ? <form onSubmit={submitBooking}>
+      {creating && section === 'Customers' ? <form onSubmit={submitCustomer}>
+        <p className="module-drawer-copy">Create a customer profile and associate it with this garage.</p>
+        <label className="module-field">Customer name<input required maxLength={150} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
+        <label className="module-field">Mobile number<input required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="10-digit Indian mobile"/></label>
+        <label className="module-field">Email<input type="email" maxLength={255} value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} /></label>
+        {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
+        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !customerName.trim() || !/^[6-9][0-9]{9}$/.test(customerPhone)}>{saving ? 'Saving…' : 'Create customer'}</button>
+      </form> : creating && section === 'Inventory' ? <form onSubmit={submitInventory}>
+        <p className="module-drawer-copy">Create a stock item. Price is entered in rupees and sent to the backend in paise.</p>
+        <label className="module-field">SKU<input required maxLength={60} value={inventorySku} onChange={event => setInventorySku(event.target.value)} /></label>
+        <label className="module-field">Item name<input required maxLength={200} value={inventoryName} onChange={event => setInventoryName(event.target.value)} /></label>
+        <label className="module-field">Brand<input maxLength={100} value={inventoryBrand} onChange={event => setInventoryBrand(event.target.value)} /></label>
+        <label className="module-field">Category<input maxLength={100} value={inventoryCategory} onChange={event => setInventoryCategory(event.target.value)} /></label>
+        <label className="module-field">Unit price (₹)<input required type="number" min="0" step="0.01" value={inventoryPrice} onChange={event => setInventoryPrice(event.target.value)} /></label>
+        <label className="module-field">Opening quantity<input required type="number" min="0" step="1" value={inventoryQuantity} onChange={event => setInventoryQuantity(event.target.value)} /></label>
+        <label className="module-field">Reorder level<input required type="number" min="0" step="1" value={inventoryReorder} onChange={event => setInventoryReorder(event.target.value)} /></label>
+        {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
+        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !inventorySku.trim() || !inventoryName.trim() || inventoryPrice === ''}>{saving ? 'Saving…' : 'Create stock item'}</button>
+      </form> : creating && section === 'Staff' ? <form onSubmit={submitStaff}>
+        <p className="module-drawer-copy">Invite a staff member to this garage. Access is enforced by backend permissions.</p>
+        <label className="module-field">Full name<input required maxLength={150} value={staffName} onChange={event => setStaffName(event.target.value)} /></label>
+        <label className="module-field">Mobile number<input required maxLength={20} value={staffPhone} onChange={event => setStaffPhone(event.target.value)} /></label>
+        <label className="module-field">Email<input type="email" maxLength={255} value={staffEmail} onChange={event => setStaffEmail(event.target.value)} /></label>
+        <label className="module-field">Role<select value={staffRole} onChange={event => setStaffRole(event.target.value)}><option value="STAFF">Staff</option><option value="MANAGER">Manager</option></select></label>
+        {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
+        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !staffName.trim() || !staffPhone.trim()}>{saving ? 'Saving…' : 'Add staff member'}</button>
+      </form> : creating && section === 'Bookings' ? <form onSubmit={submitBooking}>
         <p className="module-drawer-copy">Create a front-desk booking. Slot times and duration come directly from the garage availability API.</p>
         <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
         <label className="module-field">Vehicle<select required value={vehicleId} onChange={event => setVehicleId(event.target.value)} disabled={!customerId}><option value="">Select vehicle</option>{vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.registrationNumber} · {vehicle.make} {vehicle.model}</option>)}</select></label>
