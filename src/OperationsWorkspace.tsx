@@ -3,7 +3,6 @@ import type { FormEvent, ReactNode } from 'react'
 import { garageApi, type GarageServiceType } from './api'
 
 type Props = { section: string; garageId?: string }
-type Json = Record<string, unknown>
 const itemTypes = ['LABOUR', 'PART', 'SERVICE', 'OTHER'] as const
 const transferStatuses = ['REQUESTED','SCHEDULED','DRIVER_ASSIGNED','EN_ROUTE_TO_PICKUP','PICKED_UP','AT_GARAGE','READY_FOR_DROP','EN_ROUTE_TO_CUSTOMER','DELIVERED','CANCELLED']
 
@@ -77,7 +76,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const select = (label: string, value: string, set: (v: string) => void, values: readonly string[]) => <label className="module-field">{label}<select value={value} onChange={e => set(e.target.value)}>{values.map(v => <option key={v} value={v}>{v.replaceAll('_',' ')}</option>)}</select></label>
   const button = (label: string, action: () => Promise<unknown>, disabled = false) => <button type="button" className="button button-secondary" disabled={busy || disabled} onClick={() => void run(label, action)}>{label}</button>
   const idFields = <>{field('Job card ID', jobCardId, setJobCardId)}{field('Resource ID', resourceId, setResourceId)}{field('Item ID (when needed)', itemId, setItemId)}</>
-  const formField = (label: string, value: string, set: (v: string) => void, type = 'text') => field(label, value, set, type)
 
   useEffect(() => {
     if (!garageId || section !== 'Settings') return
@@ -99,6 +97,12 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
 
   let panel: ReactNode = null
   if (section === 'Quotes & Estimates') panel = <>
+    <section className="panel workflow-panel"><h2>Vehicle inspection</h2><p>Create an inspection, add checklist findings, retrieve the inspection and mark it complete. The inspection item IDs are then used to create a quote.</p>
+      {field('Job card ID',jobCardId,setJobCardId)}{field('Inspection ID',resourceId,setResourceId)}{field('Overall notes',notes,setNotes)}
+      <div className="workflow-actions">{button('Create inspection',()=>garageApi.createInspection(garageId!,jobCardId,notes),!jobCardId)}{button('Load inspection',()=>garageApi.inspection(garageId!,resourceId),!resourceId)}{button('Complete inspection',()=>garageApi.completeInspection(garageId!,resourceId),!resourceId)}</div>
+      <div className="workflow-grid">{select('Category',inspectionCategory,setInspectionCategory,['ENGINE','BRAKES','TYRES','BATTERY','AC','ELECTRICAL','EXTERIOR','INTERIOR'])}{select('Condition',inspectionCondition,setInspectionCondition,['GOOD','ATTENTION_REQUIRED','CRITICAL','NOT_CHECKED'])}{field('Checklist item',checklistItem,setChecklistItem)}{field('Recommended action',recommendedAction,setRecommendedAction)}{field('Estimated cost (paise)',estimatedCost,setEstimatedCost,'number')}</div>
+      <div className="workflow-actions">{button('Add checklist finding',()=>garageApi.addInspectionItems(garageId!,resourceId,[{category:inspectionCategory,checklistItem,condition:inspectionCondition,notes,recommendedAction,estimatedCost:Number(estimatedCost)}]),!resourceId || !checklistItem)}{button('Update checklist item',()=>garageApi.updateInspectionItem(garageId!,resourceId,itemId,{category:inspectionCategory,checklistItem,condition:inspectionCondition,notes,recommendedAction,estimatedCost:Number(estimatedCost)}),!resourceId || !itemId || !checklistItem)}</div>
+    </section>
     <section className="panel workflow-panel"><h2>Estimates</h2><p>Create, retrieve, edit line items and transition estimate status.</p>
       <form onSubmit={submit(() => garageApi.createEstimate(garageId!, jobCardId, notes), 'Estimate creation')}>{field('Job card ID',jobCardId,setJobCardId)}{field('Notes',notes,setNotes)}<button className="button button-primary" disabled={busy || !jobCardId}>Create estimate</button></form>
       <div className="workflow-actions">{button('Load estimate',()=>garageApi.estimate(garageId!,resourceId),!resourceId)}{button('Send',()=>garageApi.estimateAction(garageId!,resourceId,'send'),!resourceId)}{button('Approve',()=>garageApi.estimateAction(garageId!,resourceId,'approve'),!resourceId)}{button('Reject',()=>garageApi.estimateAction(garageId!,resourceId,'reject'),!resourceId)}{button('Cancel',()=>garageApi.estimateAction(garageId!,resourceId,'cancel'),!resourceId)}</div>
