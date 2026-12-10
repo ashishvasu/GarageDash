@@ -65,20 +65,40 @@ Implementation requirement: use an in-memory access-token session and `credentia
 
 ## Current frontend state (feat/garagedash-live-api)
 
-Implemented live UI/API flows:
-- Authentication/session restoration and garage profile loading.
-- Dashboard job-card totals (using backend page totals), active job-card totals, customer list size and inventory list size.
-- Job-card multi-status list with backend pagination, detail, standalone create and allowed status transitions.
-- Customer list/create and removal of a customer association from the garage.
-- Vehicle list by garage customer, registration and service-history retrieval.
-- Inventory list/create and stock adjustments through the backend movement endpoint.
-- Staff list/create/deactivation.
-- Front-desk booking creation using active garage services and server-calculated availability; booking lookup by ID and status transitions.
+### Live garage workflows now surfaced in the UI
 
-The API client also exposes verified contextual methods for inspections, estimates, quotes, work orders, invoices/payments, vehicle transfers and garage configuration. These are not all surfaced as complete UI workflows yet.
+- Authentication: login, refresh-cookie restoration, one refresh attempt after 401, logout and expired-session routing.
+- Garage workspace: garage profile and capability retrieval; profile update, capability toggles, service configuration, service activation, service-bay capacity, working hours and closure creation.
+- Dashboard: live paginated job-card totals/recent records, active job-card totals, customer and inventory data. Dashboard data is limited to endpoints actually exposed by the backend; there is no aggregate dashboard/report endpoint.
+- Bookings: staff front-desk create using configured services and availability slots; lookup by ID; confirm/cancel/complete/no-show; reschedule; create a job card from a confirmed booking. No garage-wide booking list endpoint exists.
+- Job cards: multi-status paginated list, detail, standalone create, create from booking, diagnosis/work-performed/technician-note update and allowed status transitions.
+- Inspections: create, retrieve, add/update checklist findings and complete.
+- Estimates: create, retrieve, add/update/delete line items and send/approve/reject/cancel.
+- Quotes: create from inspection findings and configured services, add items, send and cancel. Backend currently has no quote GET-by-ID endpoint.
+- Work orders: create, retrieve, map quote/estimate items, add items, complete items and transition status.
+- Invoices and payments: create/retrieve/issue/cancel invoice; record idempotent offline payment and retrieve payments for an invoice.
+- Customers: list, create, retrieve, update and remove garage association.
+- Vehicles: list by garage customer, create, retrieve, update, activate/deactivate and retrieve service history.
+- Inventory: list, low-stock endpoint, create, adjust, consume against a job card and retrieve movement history.
+- Staff: list, create membership and deactivate membership.
+- Pickup & Drop: configure pricing; create/retrieve/list transfers by job card; transition status; assign pickup/delivery person; request/verify OTP; record proof; start/stop tracking; submit driver location and read public tracking view.
 
-Do not represent a contextual detail/mutation API as a collection endpoint. The backend does not currently expose garage-wide list/read models for bookings, work orders, quotes, invoices, payments or vehicle transfers, and does not expose a consolidated dashboard/report summary. Until those contracts exist, keep the relevant screens contextual or show a clear unsupported state. Never synthesize records, counts, revenue or analytics.
+### Backend collection/read-model gaps (do not fabricate)
 
+The current backend does not expose garage-wide collection endpoints for bookings, work orders, quotes, invoices, payments or vehicle transfers. Quote has no GET-by-ID endpoint. Configuration exposes service reads but does not expose GET endpoints for capacity, working hours, closures or pickup/drop pricing. There is no consolidated dashboard, revenue or reporting endpoint. The UI therefore uses contextual IDs for these workflows and clearly identifies unavailable aggregate views.
+
+### Backend endpoints outside GarageDash staff scope
+
+Customer-only booking/quote/estimate/invoice/transfer-intent and platform-fee flows, public discovery, account registration/OAuth, webhook callbacks and platform administration endpoints are not garage-staff dashboard workflows. They should be integrated into the customer app or platform/admin surface rather than exposed indiscriminately in GarageDash.
+
+### Verification requirements
+
+- Keep all amounts in paise where the backend contracts use integer minor units.
+- Preserve Idempotency-Key on invoice payment writes.
+- Respect backend permission and capability guards; a visible control does not imply the current user is authorized.
+- Do not retry 403. Retry a 401 at most once after refresh. Show 429 and Retry-After to the user.
+- Do not create fake rows, totals or analytics to fill absent collection endpoints.
+- Verify the production build and test each flow with a garage account that has the required permissions and enabled capabilities.
 Known remaining frontend work:
 - Add complete contextual job-card workflows for inspection → estimate/quote → work order → invoice/payment.
 - Surface vehicle update/status and customer profile update forms.
