@@ -62,6 +62,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [bookingRecord, setBookingRecord] = useState<Booking | null>(null)
   const [bookingLookupId, setBookingLookupId] = useState('')
+  const [bookingRescheduleTime, setBookingRescheduleTime] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
@@ -467,7 +468,11 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         {bookingRecord && <div className="module-detail-block"><small>Booking · {bookingRecord.id}</small><b>{bookingRecord.status.replaceAll('_',' ')} · {new Date(bookingRecord.startTime).toLocaleString('en-IN')} – {new Date(bookingRecord.endTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</b><span>{bookingRecord.serviceTypes.join(', ')}</span><div className="module-status-actions">
           {bookingRecord.status === 'REQUESTED' && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('CONFIRMED')}>Confirm booking</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
           {['CONFIRMED','RESCHEDULED'].includes(bookingRecord.status) && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('COMPLETED')}>Mark completed</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('NO_SHOW')}>Mark no-show</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
-        </div></div>}
+        </div>
+          <form onSubmit={event=>{event.preventDefault();if(garageId && bookingRescheduleTime){setSaving(true);garageApi.rescheduleBooking(garageId,bookingRecord.id,bookingRescheduleTime).then(setBookingRecord).then(()=>setMutationMessage('Booking rescheduled.')).catch(e=>setMutationError(e instanceof Error?e.message:'Unable to reschedule booking')).finally(()=>setSaving(false))}}}>
+            <label className="module-field">New appointment time<input type="datetime-local" value={bookingRescheduleTime} onChange={e=>setBookingRescheduleTime(e.target.value)} required/></label>
+            <button className="button button-secondary" type="submit" disabled={saving || !bookingRescheduleTime}>Reschedule booking</button>
+          </form></div>}
         {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
         {mutationMessage && <div className="module-demo-note">{mutationMessage}</div>}
       </div>
