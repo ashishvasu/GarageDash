@@ -193,7 +193,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             <div className="shortcut-card"><span>Revenue & payments</span><small>No verified garage-level collections or revenue-summary API is connected yet.</small></div>
           </div>
         </section>
-        </> : {['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace section={active} garageId={garageId} /> : <ModuleWorkspace section={active} search={search} garageId={garageId} />}}
+        </> : (['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace section={active} garageId={garageId} /> : <ModuleWorkspace section={active} search={search} garageId={garageId} />)}
         <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> All systems operational</span><span>{dashboardLoading ? "Syncing backend data…" : "Live API workspace"}</span></footer>
       </div>
     </main>
