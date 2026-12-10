@@ -135,6 +135,7 @@ export const garageApi = {
     return apiRequest<Page<JobCard>>(`/api/v1/garages/${id}/job-cards?${params.toString()}`)
   },
   customers: (id: string, page = 0, size = 50) => apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?page=${page}&size=${size}`),
+  customer: (garageId: string, customerId: string) => apiRequest<Customer>(`/api/v1/garages/${garageId}/customers/${customerId}`),
   inventory: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/items`),
   lowStock: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/low-stock`),
   staff: (id: string) => apiRequest<GarageUser[]>(`/api/v1/garages/${id}/users`),
@@ -143,6 +144,7 @@ export const garageApi = {
   updateJobCard: (garageId: string, jobCardId: string, request: { odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}`, { method: 'PUT', body: JSON.stringify(request) }),
   updateJobCardStatus: (garageId: string, jobCardId: string, status: JobCard['status']) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   vehicles: (garageId: string, customerId: string) => apiRequest<Vehicle[]>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles`),
+  vehicle: (garageId: string, customerId: string, vehicleId: string) => apiRequest<Vehicle>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles/${vehicleId}`),
   createBooking: (garageId: string, request: { customerId: string; vehicleId: string; serviceTypes: GarageServiceType[]; startTime: string; customerNote?: string }) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/front-desk`, { method: 'POST', body: JSON.stringify(request) }),
   booking: (garageId: string, bookingId: string) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}`),
   updateBookingStatus: (garageId: string, bookingId: string, status: BookingStatus) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
