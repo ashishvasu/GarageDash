@@ -12,20 +12,20 @@ GarageDash is a separate application. Do not modify the customer application or 
 
 ## Current implementation
 
-The responsive dashboard foundation is available on `feat/dashboard-foundation`. It includes:
-- Desktop sidebar and mobile navigation drawer
-- Garage switcher and user profile shell
-- Dashboard KPI cards
-- Today's bookings table with client-side search
-- Revenue trend visualization
-- Active job-card progress list
-- Attention queue and quick-action menu
-- Reusable operational workspaces for Bookings, Job Cards, Customers, Vehicles, Work Orders, Quotes & Estimates, Invoices, Payments, Inventory, Pickup & Drop and Staff
-- Reports, Settings and Help & Support overview panels
-- Shared search, status filters, record-detail drawers and create-form previews
-- Dynamic local date and GitHub Actions TypeScript/production-build verification
+The live API integration is being developed on `feat/garagedash-live-api`. The current branch includes:
+- Secure in-memory access-token handling with refresh-cookie session restoration
+- Live garage profile and membership-aware workspace access
+- Dashboard job-card, customer and inventory metrics sourced from backend APIs
+- Job-card list with multi-status filtering, pagination, detail, create and status transitions
+- Customer list and create/garage-association flow
+- Vehicle list by garage customer, registration and service-history API wiring
+- Inventory list, create and stock adjustment movements
+- Staff list, create and deactivation
+- Front-desk booking creation using backend-configured services and server-calculated availability slots
+- Booking lookup by ID and backend status transitions
+- Typed API client methods for inspections, estimates, quotes, work orders, invoices, payments, pickup/drop and garage configuration
 
-**Important:** all dashboard metrics, records and garage/profile details currently use sample data. Module drawers and create forms are previews only; no live backend API is wired yet.
+**Important:** not every module has a complete UI workflow yet. The backend currently has no garage-wide booking, work-order, quote, invoice, payment or vehicle-transfer collection endpoint, and no consolidated dashboard/report endpoint. Those workspaces must remain contextual or show the missing capability; GarageDash must not fabricate records or counts.
 
 ## Branding
 
