@@ -46,16 +46,14 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
     const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
     Promise.all([
       garageApi.jobCards(garageId, statuses, 0, 6),
-      garageApi.jobCards(garageId, 'OPEN', 0, 1),
-      garageApi.jobCards(garageId, 'IN_PROGRESS', 0, 1),
-      garageApi.jobCards(garageId, 'READY_FOR_DELIVERY', 0, 1),
+      garageApi.jobCards(garageId, ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY'], 0, 1),
       garageApi.customers(garageId),
       garageApi.inventory(garageId),
-    ]).then(([jobPage, openJobs, inProgressJobs, readyJobs, customers, inventory]) => {
+    ]).then(([jobPage, activeJobs, customers, inventory]) => {
       if (cancelled) return
       setDashboardJobs(jobPage.content)
       setDashboardJobTotal(jobPage.totalElements)
-      setDashboardActiveJobTotal(openJobs.totalElements + inProgressJobs.totalElements + readyJobs.totalElements)
+      setDashboardActiveJobTotal(activeJobs.totalElements)
       setDashboardCustomers(customers)
       setDashboardInventory(inventory)
     }).catch(error => {
