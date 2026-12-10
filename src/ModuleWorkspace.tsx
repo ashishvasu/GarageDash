@@ -65,6 +65,10 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
+  const [vehicleActive, setVehicleActive] = useState(true)
+  const [stockMovements, setStockMovements] = useState<unknown[] | null>(null)
+  const [consumeQuantity, setConsumeQuantity] = useState('1')
+  const [consumeJobCardId, setConsumeJobCardId] = useState('')
   const [inventorySku, setInventorySku] = useState('')
   const [inventoryName, setInventoryName] = useState('')
   const [inventoryBrand, setInventoryBrand] = useState('')
@@ -285,7 +289,15 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         const job = await garageApi.jobCard(garageId, record.id)
         setDetailJob(job); setJobDiagnosis(job.diagnosis ?? ''); setJobWorkPerformed(job.workPerformed ?? ''); setJobTechnicianNotes(job.technicianNotes ?? '')
       }
-      else if (section === 'Vehicles' && record.customerId) setVehicleHistory(await garageApi.vehicleHistory(garageId, record.customerId, record.id))
+      else if (section === 'Customers') {
+        const customer = await garageApi.customer(garageId, record.id)
+        setCustomerName(customer.name); setCustomerPhone(customer.phone ?? ''); setCustomerEmail(customer.email ?? '')
+      }
+      else if (section === 'Vehicles' && record.customerId) {
+        const [vehicle, history] = await Promise.all([garageApi.vehicle(garageId, record.customerId, record.id), garageApi.vehicleHistory(garageId, record.customerId, record.id)])
+        setVehicleRegistration(vehicle.registrationNumber); setVehicleMake(vehicle.make); setVehicleModel(vehicle.model); setVehicleOdometer(String(vehicle.odometerReading)); setVehicleActive(vehicle.active); setVehicleHistory(history)
+      }
+      else if (section === 'Inventory') setStockMovements(null)
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load record details') }
     finally { setDetailLoading(false) }
   }
@@ -300,6 +312,66 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       setSelected(current => current ? { ...current, detail: 'Reorder level: ' + updated.reorderLevel, status: updated.quantityOnHand <= updated.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: updated.quantityOnHand + ' units' } : current)
       setMutationMessage('Stock movement recorded by the backend.')
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to adjust stock') }
+    finally { setSaving(false) }
+  }
+
+  async function saveSelectedCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !selected) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const updated = await garageApi.updateCustomer(garageId, selected.id, { name: customerName.trim(), phone: customerPhone.trim(), email: customerEmail.trim() || undefined })
+      setLiveRecords(current => (current ?? []).map(row => row.id === selected.id ? { ...row, title: updated.name, subtitle: updated.phone || updated.email || 'No contact details', detail: updated.email || 'Garage customer' } : row))
+      setSelected(current => current ? { ...current, title: updated.name, subtitle: updated.phone || updated.email || 'No contact details' } : current)
+      setMutationMessage('Customer profile updated.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to update customer') }
+    finally { setSaving(false) }
+  }
+
+  async function saveSelectedVehicle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !selected?.customerId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const updated = await garageApi.updateVehicle(garageId, selected.customerId, selected.id, { registrationNumber: vehicleRegistration.trim().toUpperCase(), make: vehicleMake.trim(), model: vehicleModel.trim(), odometerReading: Number(vehicleOdometer) })
+      setLiveRecords(current => (current ?? []).map(row => row.id === selected.id ? { ...row, title: updated.registrationNumber, subtitle: row.subtitle.replace(/·.*$/, '· ' + updated.make + ' ' + updated.model), detail: 'Odometer: ' + updated.odometerReading + ' km' } : row))
+      setSelected(current => current ? { ...current, title: updated.registrationNumber, detail: 'Odometer: ' + updated.odometerReading + ' km' } : current)
+      setMutationMessage('Vehicle profile updated.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to update vehicle') }
+    finally { setSaving(false) }
+  }
+
+  async function toggleSelectedVehicle() {
+    if (!garageId || !selected?.customerId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const updated = await garageApi.setVehicleActive(garageId, selected.customerId, selected.id, !vehicleActive)
+      setVehicleActive(updated.active)
+      setLiveRecords(current => (current ?? []).map(row => row.id === selected.id ? { ...row, status: updated.active ? 'ACTIVE' : 'INACTIVE' } : row))
+      setSelected(current => current ? { ...current, status: updated.active ? 'ACTIVE' : 'INACTIVE' } : current)
+      setMutationMessage(updated.active ? 'Vehicle activated.' : 'Vehicle deactivated.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to change vehicle status') }
+    finally { setSaving(false) }
+  }
+
+  async function consumeSelectedStock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !selected || !consumeJobCardId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const updated = await garageApi.consumeInventory(garageId, selected.id, { quantity: Number(consumeQuantity), jobCardId: consumeJobCardId })
+      setLiveRecords(current => (current ?? []).map(row => row.id === updated.id ? { ...row, detail: 'Reorder level: ' + updated.reorderLevel, status: updated.quantityOnHand <= updated.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: updated.quantityOnHand + ' units' } : row))
+      setSelected(current => current ? { ...current, amount: updated.quantityOnHand + ' units' } : current)
+      setMutationMessage('Stock consumption recorded against the job card.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to consume stock') }
+    finally { setSaving(false) }
+  }
+
+  async function loadSelectedMovements() {
+    if (!garageId || !selected) return
+    setSaving(true); setMutationError('')
+    try { setStockMovements(await garageApi.inventoryMovements(garageId, selected.id)) }
+    catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load stock movements') }
     finally { setSaving(false) }
   }
 
@@ -490,7 +562,20 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
             <button className="button button-primary module-drawer-action" type="submit" disabled={saving}>Save job card details</button>
           </form></>}
           {section === 'Vehicles' && detailLoading && <p>Loading vehicle service history…</p>}
+          {section === 'Vehicles' && <><form onSubmit={saveSelectedVehicle}>
+            <label className="module-field">Registration number<input required value={vehicleRegistration} onChange={e=>setVehicleRegistration(e.target.value)}/></label>
+            <label className="module-field">Make<input required value={vehicleMake} onChange={e=>setVehicleMake(e.target.value)}/></label>
+            <label className="module-field">Model<input required value={vehicleModel} onChange={e=>setVehicleModel(e.target.value)}/></label>
+            <label className="module-field">Odometer<input type="number" min="0" value={vehicleOdometer} onChange={e=>setVehicleOdometer(e.target.value)}/></label>
+            <button className="button button-primary module-drawer-action" type="submit" disabled={saving}>Save vehicle</button>
+          </form><button className="button button-secondary module-drawer-action" disabled={saving} onClick={()=>void toggleSelectedVehicle()}>{vehicleActive?'Deactivate vehicle':'Activate vehicle'}</button></>}
           {section === 'Vehicles' && vehicleHistory && <div className="module-detail-block"><small>Service history</small><b>{vehicleHistory.length} records returned by backend</b>{vehicleHistory.map((entry, index) => <pre key={index} style={{whiteSpace:'pre-wrap',fontSize:12}}>{JSON.stringify(entry, null, 2)}</pre>)}</div>}
+          {section === 'Customers' && <form onSubmit={saveSelectedCustomer}>
+            <label className="module-field">Customer name<input required value={customerName} onChange={e=>setCustomerName(e.target.value)}/></label>
+            <label className="module-field">Phone<input required value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)}/></label>
+            <label className="module-field">Email<input type="email" value={customerEmail} onChange={e=>setCustomerEmail(e.target.value)}/></label>
+            <button className="button button-primary module-drawer-action" type="submit" disabled={saving}>Save customer</button>
+          </form>}
           {section === 'Inventory' && <form onSubmit={adjustSelectedStock}>
             <div className="module-detail-block"><small>Current stock</small><b>{selected?.amount ?? '—'}</b></div>
             <label className="module-field">Movement type<select value={stockAdjustmentType} onChange={event => setStockAdjustmentType(event.target.value as typeof stockAdjustmentType)}><option value="PURCHASE">Purchase</option><option value="ADJUSTMENT_IN">Adjustment in</option><option value="ADJUSTMENT_OUT">Adjustment out</option><option value="RETURN">Return</option></select></label>
@@ -498,6 +583,12 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
             <label className="module-field">Note<input maxLength={500} value={stockAdjustmentNote} onChange={event => setStockAdjustmentNote(event.target.value)} /></label>
             <button className="button button-primary module-drawer-action" type="submit" disabled={saving || Number(stockAdjustmentQuantity) < 1}>Record stock movement</button>
           </form>}
+          {section === 'Inventory' && <><form onSubmit={consumeSelectedStock}>
+            <label className="module-field">Consume quantity<input type="number" min="1" value={consumeQuantity} onChange={e=>setConsumeQuantity(e.target.value)}/></label>
+            <label className="module-field">Job card ID<input required value={consumeJobCardId} onChange={e=>setConsumeJobCardId(e.target.value)}/></label>
+            <button className="button button-primary module-drawer-action" type="submit" disabled={saving || Number(consumeQuantity)<1 || !consumeJobCardId}>Consume against job card</button>
+          </form><button className="button button-secondary module-drawer-action" disabled={saving} onClick={()=>void loadSelectedMovements()}>Load movement history</button>
+          {stockMovements && <div className="module-detail-block"><small>Stock movement history</small>{stockMovements.map((movement,index)=><pre key={index} style={{whiteSpace:'pre-wrap',fontSize:12}}>{JSON.stringify(movement,null,2)}</pre>)}</div>}</>}
           {section === 'Staff' && selected?.status === 'ACTIVE' && <button className="button button-secondary module-drawer-action" disabled={saving} onClick={() => void deactivateSelectedStaff()}>Deactivate staff access</button>}
           {section === 'Customers' && <button className="button button-secondary module-drawer-action" disabled={saving} onClick={() => void removeSelectedCustomer()}>Remove customer from garage</button>}
           {section === 'Job Cards' && detailJob && <><div className="module-detail-block"><small>Linked workflows</small>{jobCardResources.length === 0 ? <span>No inspection, estimate, work order or invoice created in this session.</span> : jobCardResources.map(resource => <div key={resource.kind}><b>{resource.kind}</b><small>{resource.id}{resource.status ? ' · ' + resource.status : ''}</small></div>)}</div><div className="module-status-actions">
