@@ -77,7 +77,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const submit = (fn: () => Promise<unknown>, label: string) => (event: FormEvent) => { event.preventDefault(); void run(label, fn) }
   const json = (value: unknown) => <pre className="workflow-json">{JSON.stringify(value, null, 2)}</pre>
   const field = (label: string, value: string, set: (v: string) => void, type = 'text') => <label className="module-field">{label}<input type={type} value={value} onChange={e => set(e.target.value)} /></label>
-  const select = (label: string, value: string, set: (v: string) => void, values: readonly string[]) => <label className="module-field">{label}<select value={value} onChange={e => set(e.target.value)}>{values.map(v => <option key={v} value={v}>{v.replaceAll('_',' ')}</option>)}</select></label>
+  const select = <T extends string,>(label: string, value: T, set: (v: T) => void, values: readonly T[]) => <label className="module-field">{label}<select value={value} onChange={e => set(e.target.value as T)}>{values.map(v => <option key={v} value={v}>{v.replaceAll('_',' ')}</option>)}</select></label>
   const button = (label: string, action: () => Promise<unknown>, disabled = false) => <button type="button" className="button button-secondary" disabled={busy || disabled} onClick={() => void run(label, action)}>{label}</button>
   const idFields = <>{field('Job card ID', jobCardId, setJobCardId)}{field('Resource ID', resourceId, setResourceId)}{field('Item ID (when needed)', itemId, setItemId)}</>
 
