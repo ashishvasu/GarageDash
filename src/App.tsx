@@ -103,7 +103,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
               const Icon = item.icon
               return <button key={item.label} onClick={() => { setActive(item.label); setMobileOpen(false) }} className={`nav-link ${active === item.label ? 'active' : ''}`}>
                 <Icon size={18}/><span>{item.label}</span>
-                {item.label === 'Bookings' && <em>8</em>}
+
               </button>
             })}
           </div>
