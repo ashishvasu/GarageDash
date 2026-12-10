@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getApiBaseUrl, login, logout, restoreSession, type JwtClaims } from './api'
+import { getApiBaseUrl, login, logout, restoreSession, setSessionExpiredHandler, type JwtClaims } from './api'
 import { BrandLogo } from './brand'
 import { LogIn, ShieldCheck } from 'lucide-react'
 
@@ -12,7 +12,11 @@ export default function AuthGate({ children }: { children: (session: JwtClaims, 
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  useEffect(() => { restoreSession().then(setSession).catch(() => setSession(null)).finally(() => setLoading(false)) }, [])
+  useEffect(() => {
+    setSessionExpiredHandler(() => setSession(null))
+    restoreSession().then(setSession).catch(() => setSession(null)).finally(() => setLoading(false))
+    return () => setSessionExpiredHandler(null)
+  }, [])
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(''); setSubmitting(true)
     try { setSession(await login(identifier.trim(), password)); setPassword('') }
