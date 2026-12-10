@@ -48,6 +48,9 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [mutationError, setMutationError] = useState('')
   const [mutationMessage, setMutationMessage] = useState('')
   const [detailJob, setDetailJob] = useState<JobCard | null>(null)
+  const [jobDiagnosis, setJobDiagnosis] = useState('')
+  const [jobWorkPerformed, setJobWorkPerformed] = useState('')
+  const [jobTechnicianNotes, setJobTechnicianNotes] = useState('')
   const [detailLoading, setDetailLoading] = useState(false)
   const [bookingServices, setBookingServices] = useState<GarageService[]>([])
   const [selectedServiceTypes, setSelectedServiceTypes] = useState<GarageServiceType[]>(['GENERAL_SERVICE'])
@@ -275,7 +278,10 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     setSelected(record); setDetailJob(null); setVehicleHistory(null); setDetailLoading(true); setMutationError('')
     if (!garageId) { setDetailLoading(false); return }
     try {
-      if (section === 'Job Cards') setDetailJob(await garageApi.jobCard(garageId, record.id))
+      if (section === 'Job Cards') {
+        const job = await garageApi.jobCard(garageId, record.id)
+        setDetailJob(job); setJobDiagnosis(job.diagnosis ?? ''); setJobWorkPerformed(job.workPerformed ?? ''); setJobTechnicianNotes(job.technicianNotes ?? '')
+      }
       else if (section === 'Vehicles' && record.customerId) setVehicleHistory(await garageApi.vehicleHistory(garageId, record.customerId, record.id))
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load record details') }
     finally { setDetailLoading(false) }
@@ -314,6 +320,25 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       setLiveRecords(current => (current ?? []).filter(row => row.id !== selected.id))
       setSelected(null); setMutationMessage('Customer association removed from this garage.')
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to remove customer') }
+    finally { setSaving(false) }
+  }
+
+  async function saveJobCardDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !detailJob) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const updated = await garageApi.updateJobCard(garageId, detailJob.id, {
+        odometerReading: detailJob.odometerReading,
+        reportedIssue: detailJob.reportedIssue,
+        diagnosis: jobDiagnosis,
+        workPerformed: jobWorkPerformed,
+        technicianNotes: jobTechnicianNotes,
+      })
+      setDetailJob(updated)
+      setLiveRecords(current => (current ?? []).map(row => row.id === updated.id ? { ...row, detail: updated.reportedIssue || updated.diagnosis || 'No job notes' } : row))
+      setMutationMessage('Job card details saved.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to update job card') }
     finally { setSaving(false) }
   }
 
@@ -438,7 +463,12 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         {section === 'Job Cards' && detailLoading ? <p>Loading job card details…</p> : <>
           <div className="module-detail-block"><small>Details</small><b>{detailJob?.reportedIssue || detailJob?.diagnosis || selected?.detail}</b></div>
           <div className="module-detail-block"><small>Status</small><b>{detailJob?.status || selected?.status}</b></div>
-          {detailJob && <><div className="module-detail-block"><small>Odometer</small><b>{detailJob.odometerReading ?? 'Not recorded'}</b></div><div className="module-detail-block"><small>Technician notes</small><b>{detailJob.technicianNotes || '—'}</b></div></>}
+          {detailJob && <><div className="module-detail-block"><small>Odometer</small><b>{detailJob.odometerReading ?? 'Not recorded'}</b></div><form onSubmit={saveJobCardDetails}>
+            <label className="module-field">Diagnosis<textarea rows={2} maxLength={4000} value={jobDiagnosis} onChange={event => setJobDiagnosis(event.target.value)}/></label>
+            <label className="module-field">Work performed<textarea rows={2} maxLength={4000} value={jobWorkPerformed} onChange={event => setJobWorkPerformed(event.target.value)}/></label>
+            <label className="module-field">Technician notes<textarea rows={2} maxLength={4000} value={jobTechnicianNotes} onChange={event => setJobTechnicianNotes(event.target.value)}/></label>
+            <button className="button button-primary module-drawer-action" type="submit" disabled={saving}>Save job card details</button>
+          </form></>}
           {section === 'Vehicles' && detailLoading && <p>Loading vehicle service history…</p>}
           {section === 'Vehicles' && vehicleHistory && <div className="module-detail-block"><small>Service history</small><b>{vehicleHistory.length} records returned by backend</b>{vehicleHistory.map((entry, index) => <pre key={index} style={{whiteSpace:'pre-wrap',fontSize:12}}>{JSON.stringify(entry, null, 2)}</pre>)}</div>}
           {section === 'Inventory' && <form onSubmit={adjustSelectedStock}>
