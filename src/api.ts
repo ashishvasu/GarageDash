@@ -140,6 +140,7 @@ export const garageApi = {
   lowStock: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/low-stock`),
   staff: (id: string) => apiRequest<GarageUser[]>(`/api/v1/garages/${id}/users`),
   createJobCard: (garageId: string, request: { customerId: string; vehicleId: string; odometerReading?: number; reportedIssue?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards`, { method: 'POST', body: JSON.stringify(request) }),
+  createJobCardFromBooking: (garageId: string, bookingId: string, request: { odometerReading?: number; reportedIssue?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/bookings/${bookingId}/job-card`, { method: 'POST', body: JSON.stringify(request) }),
   jobCard: (garageId: string, jobCardId: string) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}`),
   updateJobCard: (garageId: string, jobCardId: string, request: { odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}`, { method: 'PUT', body: JSON.stringify(request) }),
   updateJobCardStatus: (garageId: string, jobCardId: string, status: JobCard['status']) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
