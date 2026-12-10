@@ -34,6 +34,8 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [dashboardLoading, setDashboardLoading] = useState(false)
   const [dashboardError, setDashboardError] = useState('')
   const [dashboardJobs, setDashboardJobs] = useState<JobCard[]>([])
+  const [dashboardJobTotal, setDashboardJobTotal] = useState(0)
+  const [dashboardActiveJobTotal, setDashboardActiveJobTotal] = useState(0)
   const [dashboardCustomers, setDashboardCustomers] = useState<Customer[]>([])
   const [dashboardInventory, setDashboardInventory] = useState<StockItem[]>([])
   useEffect(() => {
@@ -43,12 +45,17 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
     setDashboardError('')
     const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
     Promise.all([
-      garageApi.jobCards(garageId, statuses).then(page => page.content),
+      garageApi.jobCards(garageId, statuses, 0, 6),
+      garageApi.jobCards(garageId, 'OPEN', 0, 1),
+      garageApi.jobCards(garageId, 'IN_PROGRESS', 0, 1),
+      garageApi.jobCards(garageId, 'READY_FOR_DELIVERY', 0, 1),
       garageApi.customers(garageId),
       garageApi.inventory(garageId),
-    ]).then(([jobs, customers, inventory]) => {
+    ]).then(([jobPage, openJobs, inProgressJobs, readyJobs, customers, inventory]) => {
       if (cancelled) return
-      setDashboardJobs(jobs)
+      setDashboardJobs(jobPage.content)
+      setDashboardJobTotal(jobPage.totalElements)
+      setDashboardActiveJobTotal(openJobs.totalElements + inProgressJobs.totalElements + readyJobs.totalElements)
       setDashboardCustomers(customers)
       setDashboardInventory(inventory)
     }).catch(error => {
@@ -160,8 +167,8 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         {active === 'Dashboard' ? <>
         {dashboardError && <div className="api-banner api-banner-error">{dashboardError}</div>}
         <section className="metric-grid">
-          <Metric title="Job cards" value={dashboardLoading ? '…' : String(dashboardJobs.length)} change="Live API" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
-          <Metric title="Active job cards" value={dashboardLoading ? '…' : String(dashboardJobs.filter(job => ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY'].includes(job.status)).length)} change="Live API" detail="open, in progress & ready" icon={ClipboardCheck} tint="blue" trend="flat"/>
+          <Metric title="Job cards" value={dashboardLoading ? '…' : String(dashboardJobTotal)} change="Live API" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
+          <Metric title="Active job cards" value={dashboardLoading ? '…' : String(dashboardActiveJobTotal)} change="Live API" detail="open, in progress & ready" icon={ClipboardCheck} tint="blue" trend="flat"/>
           <Metric title="Customers" value={dashboardLoading ? '…' : String(dashboardCustomers.length)} change="Live API" detail="garage customers" icon={Users} tint="green" trend="flat"/>
           <Metric title="Inventory items" value={dashboardLoading ? '…' : String(dashboardInventory.length)} change="Live API" detail="stock records" icon={Package} tint="amber" trend="flat"/>
         </section>
