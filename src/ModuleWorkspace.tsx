@@ -34,6 +34,8 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [selected, setSelected] = useState<RecordItem | null>(null)
   const [creating, setCreating] = useState(false)
   const [liveRecords, setLiveRecords] = useState<RecordItem[] | null>(null)
+  const [nextJobCardPage, setNextJobCardPage] = useState(1)
+  const [jobCardsHaveMore, setJobCardsHaveMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -83,6 +85,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   useEffect(() => {
     let cancelled = false
     setLiveRecords(null)
+    setNextJobCardPage(1); setJobCardsHaveMore(false)
     setError('')
     if (!garageId || !liveSections.includes(section)) return
     setLoading(true)
@@ -105,7 +108,8 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         return rows.map(row => ({ id: row.id, resourceId: row.userId, title: row.name, subtitle: row.phone, detail: row.role, status: row.active ? 'ACTIVE' : 'INACTIVE' }))
       }
       const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
-      const page = await garageApi.jobCards(garageId, statuses)
+      const page = await garageApi.jobCards(garageId, statuses, 0, 50)
+      setNextJobCardPage(1); setJobCardsHaveMore(page.hasNext)
       return page.content.map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
     }
     load().then(rows => { if (!cancelled) setLiveRecords(rows) })
@@ -254,6 +258,19 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     } finally { setSaving(false) }
   }
 
+  async function loadMoreJobCards() {
+    if (!garageId || !jobCardsHaveMore || loading) return
+    setLoading(true); setError('')
+    const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
+    try {
+      const page = await garageApi.jobCards(garageId, statuses, nextJobCardPage, 50)
+      const rows = page.content.map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
+      setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
+      setNextJobCardPage(page.page + 1); setJobCardsHaveMore(page.hasNext)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to load more job cards') }
+    finally { setLoading(false) }
+  }
+
   async function openJobCard(record: RecordItem) {
     setSelected(record); setDetailJob(null); setVehicleHistory(null); setDetailLoading(true); setMutationError('')
     if (!garageId) { setDetailLoading(false); return }
@@ -353,6 +370,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         <div className="module-table-scroll"><table className="module-table"><thead><tr><th>REFERENCE</th><th>RECORD</th><th>DETAILS</th><th>STATUS</th><th>AMOUNT</th><th/></tr></thead>
           <tbody>{visible.map(record => <tr key={record.id} onClick={() => void openJobCard(record)}><td><b className="module-record-id">{record.id}</b></td><td><b className="module-record-title">{record.title}</b><small>{record.subtitle}</small></td><td>{record.detail}</td><td><span className={'module-status ' + record.status.toLowerCase().replaceAll('_','-').replaceAll(' ','-')}>{record.status.replaceAll('_',' ')}</span></td><td>{record.amount ?? '—'}</td><td><button className="module-view" aria-label={'View ' + record.id} onClick={event => {event.stopPropagation();void openJobCard(record)}}><Eye size={16}/></button></td></tr>)}</tbody>
         </table>{!loading && visible.length === 0 && <div className="module-empty"><Search size={20}/>{error ? 'Records could not be loaded.' : 'No records available.'}</div>}</div>
+        {section === 'Job Cards' && jobCardsHaveMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={() => void loadMoreJobCards()} disabled={loading}>{loading ? 'Loading…' : 'Load more job cards'}</button></div>}
         <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records' : 'records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'No backend endpoint connected'}</span></div>
       </div>
     )}
