@@ -4,6 +4,7 @@ import { garageApi, type JobCard, type Customer, type Vehicle, type Booking, typ
 import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
 
 type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string; resourceId?: string; customerId?: string }
+type JobCardResource = { kind: string; id: string; status?: string }
 
 const descriptions: Record<string, string> = {
   Bookings: 'Review requests, confirm appointments and manage your daily schedule.',
@@ -51,6 +52,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [jobDiagnosis, setJobDiagnosis] = useState('')
   const [jobWorkPerformed, setJobWorkPerformed] = useState('')
   const [jobTechnicianNotes, setJobTechnicianNotes] = useState('')
+  const [jobCardResources, setJobCardResources] = useState<JobCardResource[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [bookingServices, setBookingServices] = useState<GarageService[]>([])
   const [selectedServiceTypes, setSelectedServiceTypes] = useState<GarageServiceType[]>(['GENERAL_SERVICE'])
@@ -279,6 +281,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     if (!garageId) { setDetailLoading(false); return }
     try {
       if (section === 'Job Cards') {
+        setJobCardResources([])
         const job = await garageApi.jobCard(garageId, record.id)
         setDetailJob(job); setJobDiagnosis(job.diagnosis ?? ''); setJobWorkPerformed(job.workPerformed ?? ''); setJobTechnicianNotes(job.technicianNotes ?? '')
       }
@@ -320,6 +323,23 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       setLiveRecords(current => (current ?? []).filter(row => row.id !== selected.id))
       setSelected(null); setMutationMessage('Customer association removed from this garage.')
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to remove customer') }
+    finally { setSaving(false) }
+  }
+
+  async function createJobCardResource(kind: 'Inspection'|'Estimate'|'Work order'|'Invoice') {
+    if (!garageId || !detailJob) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      let result: unknown
+      if (kind === 'Inspection') result = await garageApi.createInspection(garageId, detailJob.id)
+      else if (kind === 'Estimate') result = await garageApi.createEstimate(garageId, detailJob.id)
+      else if (kind === 'Work order') result = await garageApi.createWorkOrder(garageId, detailJob.id)
+      else result = await garageApi.createInvoice(garageId, detailJob.id)
+      const resource = result as { id?: string; status?: string }
+      if (!resource?.id) throw new Error('The backend response did not include a resource reference.')
+      setJobCardResources(current => [...current.filter(item => item.kind !== kind), { kind, id: resource.id!, status: resource.status }])
+      setMutationMessage(kind + ' created successfully.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to create ' + kind.toLowerCase()) }
     finally { setSaving(false) }
   }
 
@@ -480,11 +500,13 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
           </form>}
           {section === 'Staff' && selected?.status === 'ACTIVE' && <button className="button button-secondary module-drawer-action" disabled={saving} onClick={() => void deactivateSelectedStaff()}>Deactivate staff access</button>}
           {section === 'Customers' && <button className="button button-secondary module-drawer-action" disabled={saving} onClick={() => void removeSelectedCustomer()}>Remove customer from garage</button>}
-          {section === 'Job Cards' && detailJob && <div className="module-status-actions">
+          {section === 'Job Cards' && detailJob && <><div className="module-detail-block"><small>Linked workflows</small>{jobCardResources.length === 0 ? <span>No inspection, estimate, work order or invoice created in this session.</span> : jobCardResources.map(resource => <div key={resource.kind}><b>{resource.kind}</b><small>{resource.id}{resource.status ? ' · ' + resource.status : ''}</small></div>)}</div><div className="module-status-actions">
+            {(['Inspection','Estimate','Work order','Invoice'] as const).map(kind => <button key={kind} className="button button-secondary" disabled={saving || jobCardResources.some(resource => resource.kind === kind)} onClick={() => void createJobCardResource(kind)}>Create {kind.toLowerCase()}</button>)}
+          </div><div className="module-status-actions">
             {detailJob.status === 'OPEN' && <><button className="button button-primary" disabled={saving} onClick={() => void changeJobCardStatus('IN_PROGRESS')}>Start work</button><button className="button button-secondary" disabled={saving} onClick={() => void changeJobCardStatus('CANCELLED')}>Cancel job card</button></>}
             {detailJob.status === 'IN_PROGRESS' && <><button className="button button-primary" disabled={saving} onClick={() => void changeJobCardStatus('READY_FOR_DELIVERY')}>Mark ready</button><button className="button button-secondary" disabled={saving} onClick={() => void changeJobCardStatus('CANCELLED')}>Cancel job card</button></>}
             {detailJob.status === 'READY_FOR_DELIVERY' && <><button className="button button-primary" disabled={saving} onClick={() => void changeJobCardStatus('CLOSED')}>Close job card</button><button className="button button-secondary" disabled={saving} onClick={() => void changeJobCardStatus('IN_PROGRESS')}>Reopen work</button></>}
-          </div>}
+          </div></>}
         </>}
       </>}
       {mutationMessage && <div className="module-demo-note">{mutationMessage}</div>}
