@@ -69,6 +69,11 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [staffPhone, setStaffPhone] = useState('')
   const [staffEmail, setStaffEmail] = useState('')
   const [staffRole, setStaffRole] = useState('STAFF')
+  const [vehicleRegistration, setVehicleRegistration] = useState('')
+  const [vehicleMake, setVehicleMake] = useState('')
+  const [vehicleModel, setVehicleModel] = useState('')
+  const [vehicleOdometer, setVehicleOdometer] = useState('0')
+  const [vehicleType, setVehicleType] = useState<'CAR'|'BIKE'>('CAR')
   const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
 
   useEffect(() => {
@@ -108,7 +113,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
 
   useEffect(() => {
     let cancelled = false
-    if (!garageId || (section !== 'Bookings' && (!creating || section !== 'Job Cards'))) return
+    if (!garageId || (section !== 'Bookings' && (!creating || !['Job Cards','Vehicles'].includes(section)))) return
     garageApi.customers(garageId).then(rows => { if (!cancelled) setCustomers(rows) })
       .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load customers') })
     if (section === 'Bookings') garageApi.garageServices(garageId).then(rows => { if (!cancelled) setBookingServices(rows.filter(row => row.active)) })
@@ -190,6 +195,21 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       setMutationMessage('Inventory item created.')
       setCreating(false); setInventorySku(''); setInventoryName(''); setInventoryBrand(''); setInventoryCategory(''); setInventoryPrice(''); setInventoryQuantity('0'); setInventoryReorder('0')
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to create inventory item') }
+    finally { setSaving(false) }
+  }
+
+  async function submitVehicle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !customerId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const created = await garageApi.createVehicle(garageId, customerId, { registrationNumber: vehicleRegistration.trim().toUpperCase(), make: vehicleMake.trim(), model: vehicleModel.trim(), odometerReading: Number(vehicleOdometer), vehicleType })
+      const customer = customers.find(row => row.id === customerId)
+      const record: RecordItem = { id: created.id, title: created.registrationNumber, subtitle: (customer?.name ?? 'Customer') + ' · ' + created.make + ' ' + created.model, detail: 'Odometer: ' + created.odometerReading + ' km', status: created.active ? 'ACTIVE' : 'INACTIVE' }
+      setLiveRecords(current => [record, ...(current ?? []).filter(item => item.id !== record.id)])
+      setMutationMessage('Vehicle registered and linked to the customer.')
+      setCreating(false); setCustomerId(''); setVehicleRegistration(''); setVehicleMake(''); setVehicleModel(''); setVehicleOdometer('0'); setVehicleType('CAR')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to register vehicle') }
     finally { setSaving(false) }
   }
 
@@ -281,7 +301,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     ) : (
       <div className="panel module-list-panel">
         <div className="module-list-header"><div><h2>All {section.toLowerCase()}</h2><p>{liveSections.includes(section) ? (loading ? 'Loading from backend…' : error ? 'Backend request failed' : records.length + ' live records')  : 'Backend API not connected'}</p></div>
-          <div className="module-controls"><label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event => setFilter(event.target.value)}><option>All statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }} disabled={section !== 'Job Cards' && !['Customers','Inventory','Staff'].includes(section)}><Plus size={16}/> Create new</button></div>
+          <div className="module-controls"><label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event => setFilter(event.target.value)}><option>All statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }} disabled={section !== 'Job Cards' && !['Customers','Vehicles','Inventory','Staff'].includes(section)}><Plus size={16}/> Create new</button></div>
         </div>
         {error && <div className="api-banner api-banner-error">{error}</div>}
         <div className="module-table-scroll"><table className="module-table"><thead><tr><th>REFERENCE</th><th>RECORD</th><th>DETAILS</th><th>STATUS</th><th>AMOUNT</th><th/></tr></thead>
@@ -292,7 +312,17 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     )}
     {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
       <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
-      {creating && section === 'Customers' ? <form onSubmit={submitCustomer}>
+      {creating && section === 'Vehicles' ? <form onSubmit={submitVehicle}>
+        <p className="module-drawer-copy">Register a vehicle under an existing garage customer.</p>
+        <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
+        <label className="module-field">Registration number<input required maxLength={30} value={vehicleRegistration} onChange={event => setVehicleRegistration(event.target.value.toUpperCase())} placeholder="e.g. HP12AB1234"/></label>
+        <label className="module-field">Make<input required maxLength={100} value={vehicleMake} onChange={event => setVehicleMake(event.target.value)} /></label>
+        <label className="module-field">Model<input required maxLength={100} value={vehicleModel} onChange={event => setVehicleModel(event.target.value)} /></label>
+        <label className="module-field">Vehicle type<select value={vehicleType} onChange={event => setVehicleType(event.target.value as 'CAR'|'BIKE')}><option value="CAR">Car</option><option value="BIKE">Bike</option></select></label>
+        <label className="module-field">Odometer reading (km)<input required type="number" min="0" step="1" value={vehicleOdometer} onChange={event => setVehicleOdometer(event.target.value)} /></label>
+        {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
+        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !customerId || !vehicleRegistration.trim() || !vehicleMake.trim() || !vehicleModel.trim()}>{saving ? 'Registering…' : 'Register vehicle'}</button>
+      </form> : creating && section === 'Customers' ? <form onSubmit={submitCustomer}>
         <p className="module-drawer-copy">Create a customer profile and associate it with this garage.</p>
         <label className="module-field">Customer name<input required maxLength={150} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
         <label className="module-field">Mobile number<input required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="10-digit Indian mobile"/></label>
