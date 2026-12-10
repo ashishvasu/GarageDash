@@ -68,6 +68,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
   const [vehicleActive, setVehicleActive] = useState(true)
+  const [vehicleCustomerFilter, setVehicleCustomerFilter] = useState('')
   const [stockMovements, setStockMovements] = useState<unknown[] | null>(null)
   const [consumeQuantity, setConsumeQuantity] = useState('1')
   const [consumeJobCardId, setConsumeJobCardId] = useState('')
@@ -107,8 +108,12 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       }
       if (section === 'Vehicles') {
         const rows = await garageApi.customers(garageId)
-        const vehiclesByCustomer = await Promise.all(rows.map(async customer => ({ customer, vehicles: await garageApi.vehicles(garageId, customer.id) })))
-        return vehiclesByCustomer.flatMap(({ customer, vehicles }) => vehicles.map(vehicle => ({ id: vehicle.id, customerId: customer.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' })))
+        setCustomers(rows)
+        if (!vehicleCustomerFilter) return rows.map(customer => ({ id: customer.id, title: customer.name, subtitle: customer.phone || customer.email || 'No contact details', detail: 'Select this customer to load their vehicles', status: 'CUSTOMER' }))
+        const customer = rows.find(row => row.id === vehicleCustomerFilter)
+        if (!customer) return []
+        const vehicles = await garageApi.vehicles(garageId, customer.id)
+        return vehicles.map(vehicle => ({ id: vehicle.id, customerId: customer.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' }))
       }
       if (section === 'Inventory') {
         const rows = await garageApi.inventory(garageId)
@@ -127,7 +132,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load records') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [section, garageId])
+  }, [section, garageId, vehicleCustomerFilter])
 
 
   useEffect(() => {
@@ -294,6 +299,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   }
 
   async function openJobCard(record: RecordItem) {
+    if (section === 'Vehicles' && !record.customerId) { setVehicleCustomerFilter(record.id); return }
     setSelected(record); setDetailJob(null); setVehicleHistory(null); setDetailLoading(true); setMutationError('')
     if (!garageId) { setDetailLoading(false); return }
     try {
@@ -499,7 +505,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     ) : (
       <div className="panel module-list-panel">
         <div className="module-list-header"><div><h2>All {section.toLowerCase()}</h2><p>{liveSections.includes(section) ? (loading ? 'Loading from backend…' : error ? 'Backend request failed' : records.length + ' live records')  : 'Backend API not connected'}</p></div>
-          <div className="module-controls"><label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event => setFilter(event.target.value)}><option>All statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }} disabled={section !== 'Job Cards' && !['Customers','Vehicles','Inventory','Staff'].includes(section)}><Plus size={16}/> Create new</button></div>
+          <div className="module-controls">{section === 'Vehicles' && <label className="module-filter"><Users size={15}/><select value={vehicleCustomerFilter} onChange={event=>setVehicleCustomerFilter(event.target.value)}><option value="">Choose customer</option>{customers.map(customer=><option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>}<label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event => setFilter(event.target.value)}><option>All statuses</option>{statuses.map(status => <option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }} disabled={section !== 'Job Cards' && !['Customers','Vehicles','Inventory','Staff'].includes(section)}><Plus size={16}/> Create new</button></div>
         </div>
         {error && <div className="api-banner api-banner-error">{error}</div>}
         <div className="module-table-scroll"><table className="module-table"><thead><tr><th>REFERENCE</th><th>RECORD</th><th>DETAILS</th><th>STATUS</th><th>AMOUNT</th><th/></tr></thead>
