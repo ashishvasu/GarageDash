@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { garageApi, type JobCard, type Customer, type Vehicle } from './api'
+import { garageApi, type JobCard, type Customer, type Vehicle, type Booking, type BookingStatus, type GarageService, type GarageServiceType, type AvailabilitySlot } from './api'
 import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
 
 type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string }
@@ -47,7 +47,15 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [mutationMessage, setMutationMessage] = useState('')
   const [detailJob, setDetailJob] = useState<JobCard | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const liveSections = ['Job Cards', 'Customers', 'Inventory', 'Staff']
+  const [bookingServices, setBookingServices] = useState<GarageService[]>([])
+  const [selectedServiceTypes, setSelectedServiceTypes] = useState<GarageServiceType[]>(['GENERAL_SERVICE'])
+  const [bookingDate, setBookingDate] = useState(new Date().toLocaleDateString('en-CA'))
+  const [bookingSlots, setBookingSlots] = useState<AvailabilitySlot[]>([])
+  const [selectedSlot, setSelectedSlot] = useState('')
+  const [slotsLoading, setSlotsLoading] = useState(false)
+  const [bookingRecord, setBookingRecord] = useState<Booking | null>(null)
+  const [bookingLookupId, setBookingLookupId] = useState('')
+  const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
 
   useEffect(() => {
     let cancelled = false
@@ -59,6 +67,11 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       if (section === 'Customers') {
         const rows = await garageApi.customers(garageId)
         return rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone || row.email || 'No contact details', detail: row.email || 'Garage customer', status: 'ACTIVE' }))
+      }
+      if (section === 'Vehicles') {
+        const rows = await garageApi.customers(garageId)
+        const vehiclesByCustomer = await Promise.all(rows.map(async customer => ({ customer, vehicles: await garageApi.vehicles(garageId, customer.id) })))
+        return vehiclesByCustomer.flatMap(({ customer, vehicles }) => vehicles.map(vehicle => ({ id: vehicle.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' })))
       }
       if (section === 'Inventory') {
         const rows = await garageApi.inventory(garageId)
@@ -81,9 +94,11 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
 
   useEffect(() => {
     let cancelled = false
-    if (!creating || section !== 'Job Cards' || !garageId) return
+    if (!garageId || (section !== 'Bookings' && (!creating || section !== 'Job Cards'))) return
     garageApi.customers(garageId).then(rows => { if (!cancelled) setCustomers(rows) })
       .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load customers') })
+    if (section === 'Bookings') garageApi.garageServices(garageId).then(rows => { if (!cancelled) setBookingServices(rows.filter(row => row.active)) })
+      .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load garage services') })
     return () => { cancelled = true }
   }, [creating, section, garageId])
 
@@ -96,6 +111,45 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load customer vehicles') })
     return () => { cancelled = true }
   }, [garageId, customerId])
+
+  useEffect(() => {
+    let cancelled = false
+    setBookingSlots([]); setSelectedSlot('')
+    if (!garageId || section !== 'Bookings' || !bookingDate || selectedServiceTypes.length === 0) return
+    setSlotsLoading(true)
+    garageApi.availability(garageId, bookingDate, selectedServiceTypes).then(rows => { if (!cancelled) setBookingSlots(rows) })
+      .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load availability') })
+      .finally(() => { if (!cancelled) setSlotsLoading(false) })
+    return () => { cancelled = true }
+  }, [garageId, section, bookingDate, selectedServiceTypes])
+
+  async function submitBooking(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !customerId || !vehicleId || !selectedSlot || selectedServiceTypes.length === 0) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const created = await garageApi.createBooking(garageId, { customerId, vehicleId, serviceTypes: selectedServiceTypes, startTime: bookingDate + 'T' + selectedSlot, customerNote: reportedIssue.trim() || undefined })
+      setBookingRecord(created); setBookingLookupId(created.id); setMutationMessage('Booking created successfully.')
+      setCreating(false); setCustomerId(''); setVehicleId(''); setReportedIssue(''); setSelectedSlot('')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to create booking') }
+    finally { setSaving(false) }
+  }
+
+  async function lookupBooking() {
+    if (!garageId || !bookingLookupId.trim()) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try { setBookingRecord(await garageApi.booking(garageId, bookingLookupId.trim())) }
+    catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load booking') }
+    finally { setSaving(false) }
+  }
+
+  async function changeBookingStatus(status: BookingStatus) {
+    if (!garageId || !bookingRecord) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try { setBookingRecord(await garageApi.updateBookingStatus(garageId, bookingRecord.id, status)); setMutationMessage('Booking status updated.') }
+    catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to update booking') }
+    finally { setSaving(false) }
+  }
 
   async function submitJobCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -147,7 +201,21 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
 
   return <section className="module-workspace">
     <div className="module-intro"><div className="module-icon"><Icon size={21}/></div><div><h2>{section}</h2><p>{descriptions[section] ?? 'Review performance and operational trends for your garage.'}</p></div></div>
-    {section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
+    {section === 'Bookings' ? <div className="panel module-list-panel">
+      <div className="module-list-header"><div><h2>Booking operations</h2><p>Bookings can be created and retrieved by ID. The backend does not currently expose a garage-wide bookings list endpoint.</p></div><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }}><Plus size={16}/> Create booking</button></div>
+      <div style={{padding:20}}>
+        <form onSubmit={event => { event.preventDefault(); void lookupBooking() }} style={{display:'flex',gap:10,alignItems:'end',flexWrap:'wrap'}}>
+          <label className="module-field" style={{flex:1,minWidth:260}}>Find booking by reference<input value={bookingLookupId} onChange={event => setBookingLookupId(event.target.value)} placeholder="Paste booking ID"/></label>
+          <button className="button button-secondary" type="submit" disabled={saving || !bookingLookupId.trim()}>Find booking</button>
+        </form>
+        {bookingRecord && <div className="module-detail-block"><small>Booking · {bookingRecord.id}</small><b>{bookingRecord.status.replaceAll('_',' ')} · {new Date(bookingRecord.startTime).toLocaleString('en-IN')} – {new Date(bookingRecord.endTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</b><span>{bookingRecord.serviceTypes.join(', ')}</span><div className="module-status-actions">
+          {bookingRecord.status === 'REQUESTED' && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('CONFIRMED')}>Confirm booking</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
+          {['CONFIRMED','RESCHEDULED'].includes(bookingRecord.status) && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('COMPLETED')}>Mark completed</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('NO_SHOW')}>Mark no-show</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
+        </div></div>}
+        {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
+        {mutationMessage && <div className="module-demo-note">{mutationMessage}</div>}
+      </div>
+    </div> : section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
       <div className="module-shortcuts">{(section === 'Settings'
         ? [['Garage profile','Business details, contact information and address'],['Services & pricing','Configure services offered by this garage'],['Working hours & capacity','Set operating hours, closures and slot capacity'],['Team & permissions','Manage team access and role permissions']]
         : section === 'Help & Support'
@@ -168,7 +236,18 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     )}
     {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
       <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
-      {creating && section === 'Job Cards' ? <form onSubmit={submitJobCard}>
+      {creating && section === 'Bookings' ? <form onSubmit={submitBooking}>
+        <p className="module-drawer-copy">Create a front-desk booking. Slot times and duration come directly from the garage availability API.</p>
+        <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
+        <label className="module-field">Vehicle<select required value={vehicleId} onChange={event => setVehicleId(event.target.value)} disabled={!customerId}><option value="">Select vehicle</option>{vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.registrationNumber} · {vehicle.make} {vehicle.model}</option>)}</select></label>
+        <label className="module-field">Service<select value={selectedServiceTypes[0] ?? ''} onChange={event => setSelectedServiceTypes(event.target.value ? [event.target.value as GarageServiceType] : [])} required><option value="">Select service</option>{bookingServices.map(service => <option key={service.serviceType} value={service.serviceType}>{service.displayName} · {service.durationMinutes} min</option>)}</select></label>
+        <label className="module-field">Date<input type="date" min={new Date().toLocaleDateString('en-CA')} value={bookingDate} onChange={event => setBookingDate(event.target.value)} required/></label>
+        <div className="module-field"><span>Available slots</span>{slotsLoading ? <p>Loading availability…</p> : bookingSlots.length === 0 ? <p>No slots available for this date and service.</p> : <div className="module-status-actions">{bookingSlots.map(slot => <button key={slot.startTime} type="button" className={selectedSlot === slot.startTime ? 'button button-primary' : 'button button-secondary'} onClick={() => setSelectedSlot(slot.startTime)}>{slot.startTime.slice(0,5)} – {slot.endTime.slice(0,5)}</button>)}</div>}</div>
+        <label className="module-field">Customer note<textarea rows={3} maxLength={1000} value={reportedIssue} onChange={event => setReportedIssue(event.target.value)} placeholder="Optional note for the garage"/></label>
+        {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
+        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !customerId || !vehicleId || !selectedSlot}>{saving ? 'Creating…' : 'Create booking'}</button>
+        <button className="button button-secondary module-drawer-action" type="button" onClick={() => setCreating(false)}>Cancel</button>
+      </form> : creating && section === 'Job Cards' ? <form onSubmit={submitJobCard>
         <p className="module-drawer-copy">Create a standalone job card for an existing garage customer and vehicle.</p>
         <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
         <label className="module-field">Vehicle<select required value={vehicleId} onChange={event => setVehicleId(event.target.value)} disabled={!customerId}><option value="">Select vehicle</option>{vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.registrationNumber} · {vehicle.make} {vehicle.model}</option>)}</select></label>
