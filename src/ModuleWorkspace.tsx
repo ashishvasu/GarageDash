@@ -120,8 +120,12 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     if (!garageId || (section !== 'Bookings' && (!creating || !['Job Cards','Vehicles'].includes(section)))) return
     garageApi.customers(garageId).then(rows => { if (!cancelled) setCustomers(rows) })
       .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load customers') })
-    if (section === 'Bookings') garageApi.garageServices(garageId).then(rows => { if (!cancelled) setBookingServices(rows.filter(row => row.active)) })
-      .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load garage services') })
+    if (section === 'Bookings') garageApi.garageServices(garageId).then(rows => {
+      if (cancelled) return
+      const activeServices = rows.filter(row => row.active)
+      setBookingServices(activeServices)
+      setSelectedServiceTypes(current => current.length && activeServices.some(service => service.serviceType === current[0]) ? current : activeServices[0] ? [activeServices[0].serviceType] : [])
+    }).catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load garage services') })
     return () => { cancelled = true }
   }, [creating, section, garageId])
 
@@ -138,13 +142,13 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   useEffect(() => {
     let cancelled = false
     setBookingSlots([]); setSelectedSlot('')
-    if (!garageId || section !== 'Bookings' || !bookingDate || selectedServiceTypes.length === 0) return
+    if (!garageId || section !== 'Bookings' || !bookingDate || selectedServiceTypes.length === 0 || bookingServices.length === 0) return
     setSlotsLoading(true)
     garageApi.availability(garageId, bookingDate, selectedServiceTypes).then(rows => { if (!cancelled) setBookingSlots(rows) })
       .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load availability') })
       .finally(() => { if (!cancelled) setSlotsLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section, bookingDate, selectedServiceTypes])
+  }, [garageId, section, bookingDate, bookingServices, selectedServiceTypes])
 
   async function submitBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
