@@ -375,7 +375,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       </div>
     )}
     {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
-      <div className="module-drawer-head"><div><small>{creating ? 'CREATE PREVIEW' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
+      <div className="module-drawer-head"><div><small>{creating ? 'NEW RECORD' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
       {creating && section === 'Vehicles' ? <form onSubmit={submitVehicle}>
         <p className="module-drawer-copy">Register a vehicle under an existing garage customer.</p>
         <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
