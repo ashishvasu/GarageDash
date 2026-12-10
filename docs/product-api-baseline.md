@@ -119,6 +119,33 @@ The older backend integration guide says there is no general HTTP authentication
 
 The guide describes Quote create DTOs in a simplified form in one section. Current QuoteController requires a non-empty list of inspection-derived items on quote creation. Always verify controller DTOs before implementing.
 
+## Current implementation status on feat/garagedash-live-api
+
+The following staff-facing flows now call the backend:
+- Garage profile and authenticated membership context.
+- Dashboard job-card totals and recent job cards, customer list and inventory list.
+- Job-card list (multi-status and paginated), detail, standalone create and status transition.
+- Customer list/create and garage association removal.
+- Vehicle list per garage customer, create and service-history retrieval.
+- Inventory list/create and adjustment movement.
+- Staff list/create/deactivation.
+- Booking front-desk create using active configured services and availability slots, booking detail lookup by ID and status transition.
+
+The API client also has methods for garage profile/configuration writes, inspections, estimates, quotes, work orders, invoice/payment operations and vehicle-transfer operations. A method in the API client does not mean its full UI workflow is complete; those flows still need contextual screens and permission-aware actions.
+
+## Remaining backend read-model gaps
+
+Confirmed absent from the current backend branch:
+- Garage-wide bookings list/search.
+- Garage-wide work-order list.
+- Garage-wide quote list/read model.
+- Garage-wide invoice list/search.
+- Garage-wide payments/collections list.
+- Garage-wide vehicle-transfer list.
+- Consolidated dashboard and reporting summary.
+
+Do not work around these gaps with fake counts or client-side guesses. Booking lookup by ID and parent-resource contextual workflows are the supported interim UX. Report the required backend additions separately if standalone list screens are required.
+
 ## Definition of done per action
 
 - Route and DTO verified against backend source.
