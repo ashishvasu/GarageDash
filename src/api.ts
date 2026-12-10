@@ -68,7 +68,7 @@ async function performApiRequest<T>(path: string, init: RequestInit = {}): Promi
       : (payload?.message || payload?.error || `Request failed (${response.status})`) + rateLimitHint
     throw new Error(message)
   }
-  if (response.status === 204) return undefined as T
+  if (response.status === 204 || response.status === 202) return undefined as T
   const result = await response.json() as T
   if (method !== 'GET') clearGetRequestCache()
   return result
@@ -189,6 +189,7 @@ export const garageApi = {
   createWorkOrder: (garageId: string, jobCardId: string) => apiRequest<unknown>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/work-order`, { method: 'POST' }),
   workOrder: (garageId: string, workOrderId: string) => apiRequest<unknown>(`/api/v1/garages/${garageId}/work-orders/${workOrderId}`),
   mapWorkOrderQuote: (garageId: string, workOrderId: string) => apiRequest<unknown[]>(`/api/v1/garages/${garageId}/work-orders/${workOrderId}/map-quote`, { method: 'POST' }),
+  mapWorkOrderEstimate: (garageId: string, workOrderId: string) => apiRequest<unknown[]>(`/api/v1/garages/${garageId}/work-orders/${workOrderId}/map-estimate`, { method: 'POST' }),
   addWorkOrderItem: (garageId: string, workOrderId: string, request: unknown) => apiRequest<unknown>(`/api/v1/garages/${garageId}/work-orders/${workOrderId}/items`, { method: 'POST', body: JSON.stringify(request) }),
   completeWorkOrderItem: (garageId: string, workOrderId: string, itemId: string, request: unknown) => apiRequest<unknown>(`/api/v1/garages/${garageId}/work-orders/${workOrderId}/items/${itemId}/complete`, { method: 'POST', body: JSON.stringify(request) }),
   transitionWorkOrder: (garageId: string, workOrderId: string, status: string) => apiRequest<unknown>(`/api/v1/garages/${garageId}/work-orders/${workOrderId}/transition`, { method: 'POST', body: JSON.stringify({ status }) }),
