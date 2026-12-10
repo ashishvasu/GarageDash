@@ -63,6 +63,25 @@ Implementation requirement: use an in-memory access-token session and `credentia
 - The current Job Card list requires a `status` query parameter. The UI must support the backend's canonical statuses and pagination rather than assume one unfiltered list.
 - The older integration guide and current authentication implementation need documentation reconciliation in the backend repository. GarageDash will follow the code until the backend docs are updated.
 
-## Current frontend state
+## Current frontend state (feat/garagedash-live-api)
 
-All workspaces currently use clearly identified sample data. Detail drawers and create forms are previews only. No production API mutation is performed from GarageDash yet.
+Implemented live UI/API flows:
+- Authentication/session restoration and garage profile loading.
+- Dashboard job-card totals (using backend page totals), active job-card totals, customer list size and inventory list size.
+- Job-card multi-status list with backend pagination, detail, standalone create and allowed status transitions.
+- Customer list/create and removal of a customer association from the garage.
+- Vehicle list by garage customer, registration and service-history retrieval.
+- Inventory list/create and stock adjustments through the backend movement endpoint.
+- Staff list/create/deactivation.
+- Front-desk booking creation using active garage services and server-calculated availability; booking lookup by ID and status transitions.
+
+The API client also exposes verified contextual methods for inspections, estimates, quotes, work orders, invoices/payments, vehicle transfers and garage configuration. These are not all surfaced as complete UI workflows yet.
+
+Do not represent a contextual detail/mutation API as a collection endpoint. The backend does not currently expose garage-wide list/read models for bookings, work orders, quotes, invoices, payments or vehicle transfers, and does not expose a consolidated dashboard/report summary. Until those contracts exist, keep the relevant screens contextual or show a clear unsupported state. Never synthesize records, counts, revenue or analytics.
+
+Known remaining frontend work:
+- Add complete contextual job-card workflows for inspection → estimate/quote → work order → invoice/payment.
+- Surface vehicle update/status and customer profile update forms.
+- Surface inventory consume/movement history and staff/customer action details cleanly.
+- Implement garage settings UI using the available configuration endpoints.
+- Add API contract/component tests and verify all actions under each permission/capability combination.
