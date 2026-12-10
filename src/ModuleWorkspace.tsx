@@ -247,7 +247,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
         <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !customerId || !vehicleId || !selectedSlot}>{saving ? 'Creating…' : 'Create booking'}</button>
         <button className="button button-secondary module-drawer-action" type="button" onClick={() => setCreating(false)}>Cancel</button>
-      </form> : creating && section === 'Job Cards' ? <form onSubmit={submitJobCard>
+      </form> : creating && section === 'Job Cards' ? <form onSubmit={submitJobCard}>
         <p className="module-drawer-copy">Create a standalone job card for an existing garage customer and vehicle.</p>
         <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
         <label className="module-field">Vehicle<select required value={vehicleId} onChange={event => setVehicleId(event.target.value)} disabled={!customerId}><option value="">Select vehicle</option>{vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.registrationNumber} · {vehicle.make} {vehicle.model}</option>)}</select></label>
