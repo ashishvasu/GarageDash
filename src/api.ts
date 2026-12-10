@@ -79,6 +79,15 @@ export type Customer = { id: string; name: string; phone?: string; email?: strin
 export type Vehicle = { id: string; customerId: string; registrationNumber: string; make: string; model: string; variant?: string; manufacturingYear?: number; fuelType?: string; vin?: string; odometerReading: number; active: boolean; vehicleType?: string }
 export type StockItem = { id: string; garageId: string; sku: string; name: string; brand?: string; category?: string; unitPrice: number; quantityOnHand: number; reorderLevel: number; active: boolean }
 export type GarageUser = { id: string; userId: string; garageId: string; name: string; phone: string; email?: string; role: string; active: boolean }
+export type BookingStatus = 'REQUESTED'|'CONFIRMED'|'RESCHEDULED'|'CANCELLED'|'COMPLETED'|'NO_SHOW'
+export type GarageServiceType = 'GENERAL_SERVICE'|'BRAKE'|'AC'|'TYRE'|'BATTERY'|'ENGINE'|'ELECTRICAL'|'DENTING_PAINTING'|'ROADSIDE_ASSISTANCE'
+export type Booking = { id: string; garageId: string; customerId: string; vehicleId: string; serviceTypes: GarageServiceType[]; startTime: string; endTime: string; status: BookingStatus; bookingSource: 'CUSTOMER'|'GARAGE'; customerNote?: string; pickupDropIntentId?: string }
+export type AvailabilitySlot = { startTime: string; endTime: string; durationMinutes: number; serviceTypes: GarageServiceType[] }
+export type CustomerWriteRequest = { name: string; phone: string; email?: string; address?: { addressLine?: string; city?: string; state?: string; pincode?: string } }
+export type VehicleWriteRequest = { registrationNumber: string; make: string; model: string; variant?: string; manufacturingYear?: number; fuelType?: string; vin?: string; odometerReading: number; vehicleType?: 'CAR'|'BIKE'|'SCOOTER'|'OTHER' }
+export type StockMovement = { id: string; stockItemId: string; type: string; quantity: number; referenceId?: string; note?: string }
+export type GarageService = { id: string; serviceType: GarageServiceType; category: string; displayName: string; durationMinutes: number; basePrice: number; active: boolean }
+export type WorkingHour = { day: string; openTime?: string; closeTime?: string; closed: boolean }
 
 export const garageApi = {
   garage: (id: string) => apiRequest<Garage>(`/api/v1/garages/${id}`),
@@ -98,4 +107,32 @@ export const garageApi = {
   updateJobCard: (garageId: string, jobCardId: string, request: { odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}`, { method: 'PUT', body: JSON.stringify(request) }),
   updateJobCardStatus: (garageId: string, jobCardId: string, status: JobCard['status']) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   vehicles: (garageId: string, customerId: string) => apiRequest<Vehicle[]>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles`),
+  createBooking: (garageId: string, request: { customerId: string; vehicleId: string; serviceTypes: GarageServiceType[]; startTime: string; customerNote?: string }) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/front-desk`, { method: 'POST', body: JSON.stringify(request) }),
+  booking: (garageId: string, bookingId: string) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}`),
+  updateBookingStatus: (garageId: string, bookingId: string, status: BookingStatus) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  rescheduleBooking: (garageId: string, bookingId: string, startTime: string) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}/reschedule`, { method: 'POST', body: JSON.stringify({ startTime }) }),
+  availability: (garageId: string, date: string, serviceTypes: GarageServiceType[], slotIntervalMinutes = 30) => {
+    const params = new URLSearchParams({ date, slotIntervalMinutes: String(slotIntervalMinutes) })
+    serviceTypes.forEach(type => params.append('serviceTypes', type))
+    return apiRequest<AvailabilitySlot[]>(`/api/v1/garages/${garageId}/availability/slots?${params.toString()}`)
+  },
+  createCustomer: (garageId: string, request: CustomerWriteRequest) => apiRequest<Customer>(`/api/v1/garages/${garageId}/customers`, { method: 'POST', body: JSON.stringify(request) }),
+  updateCustomer: (garageId: string, customerId: string, request: CustomerWriteRequest) => apiRequest<Customer>(`/api/v1/garages/${garageId}/customers/${customerId}`, { method: 'PUT', body: JSON.stringify(request) }),
+  removeCustomer: (garageId: string, customerId: string) => apiRequest<void>(`/api/v1/garages/${garageId}/customers/${customerId}`, { method: 'DELETE' }),
+  createVehicle: (garageId: string, customerId: string, request: VehicleWriteRequest) => apiRequest<Vehicle>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles`, { method: 'POST', body: JSON.stringify(request) }),
+  updateVehicle: (garageId: string, customerId: string, vehicleId: string, request: VehicleWriteRequest) => apiRequest<Vehicle>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles/${vehicleId}`, { method: 'PUT', body: JSON.stringify(request) }),
+  setVehicleActive: (garageId: string, customerId: string, vehicleId: string, active: boolean) => apiRequest<Vehicle>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles/${vehicleId}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+  vehicleHistory: (garageId: string, customerId: string, vehicleId: string) => apiRequest<unknown[]>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles/${vehicleId}/service-history`),
+  createStaff: (garageId: string, request: { name: string; phone: string; email?: string; role: string }) => apiRequest<GarageUser>(`/api/v1/garages/${garageId}/users`, { method: 'POST', body: JSON.stringify(request) }),
+  deactivateStaff: (garageId: string, userId: string) => apiRequest<void>(`/api/v1/garages/${garageId}/users/${userId}`, { method: 'DELETE' }),
+  createInventoryItem: (garageId: string, request: { sku: string; name: string; brand?: string; category?: string; unitPrice: number; quantity: number; reorderLevel: number }) => apiRequest<StockItem>(`/api/v1/garages/${garageId}/inventory/items`, { method: 'POST', body: JSON.stringify(request) }),
+  adjustInventory: (garageId: string, itemId: string, request: { quantity: number; type: 'PURCHASE'|'ADJUSTMENT_IN'|'ADJUSTMENT_OUT'|'RETURN'; referenceId?: string; note?: string }) => apiRequest<StockItem>(`/api/v1/garages/${garageId}/inventory/items/${itemId}/adjust`, { method: 'POST', body: JSON.stringify(request) }),
+  consumeInventory: (garageId: string, itemId: string, request: { quantity: number; jobCardId: string; note?: string }) => apiRequest<StockItem>(`/api/v1/garages/${garageId}/inventory/items/${itemId}/consume`, { method: 'POST', body: JSON.stringify(request) }),
+  inventoryMovements: (garageId: string, itemId: string) => apiRequest<StockMovement[]>(`/api/v1/garages/${garageId}/inventory/items/${itemId}/movements`),
+  garageServices: (garageId: string, activeOnly = true) => apiRequest<GarageService[]>(`/api/v1/garages/${garageId}/configuration/services?activeOnly=${activeOnly}`),
+  saveGarageService: (garageId: string, serviceType: GarageServiceType, request: { category: string; displayName: string; durationMinutes: number; basePrice: number; active: boolean }) => apiRequest<GarageService>(`/api/v1/garages/${garageId}/configuration/services/${serviceType}`, { method: 'PUT', body: JSON.stringify(request) }),
+  setGarageServiceActive: (garageId: string, serviceType: GarageServiceType, active: boolean) => apiRequest<GarageService>(`/api/v1/garages/${garageId}/configuration/services/${serviceType}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+  setGarageCapacity: (garageId: string, serviceBays: number) => apiRequest<{ id: string; serviceBays: number }>(`/api/v1/garages/${garageId}/configuration/capacity`, { method: 'PUT', body: JSON.stringify({ serviceBays }) }),
+  setWorkingHours: (garageId: string, day: string, request: { openTime?: string; closeTime?: string; closed: boolean }) => apiRequest<WorkingHour>(`/api/v1/garages/${garageId}/configuration/working-hours/${day}`, { method: 'PUT', body: JSON.stringify(request) }),
+  addGarageClosure: (garageId: string, request: { closureDate: string; reason?: string }) => apiRequest<{ id: string; closureDate: string; reason?: string }>(`/api/v1/garages/${garageId}/configuration/closures`, { method: 'POST', body: JSON.stringify(request) }),
 }
