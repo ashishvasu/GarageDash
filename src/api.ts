@@ -5,7 +5,9 @@ export type JwtClaims = { sub: string; userId?: string; garageIds?: string[]; ro
 
 let accessToken: string | null = null
 let refreshPromise: Promise<boolean> | null = null
+let sessionExpiredHandler: (() => void) | null = null
 
+export function setSessionExpiredHandler(handler: (() => void) | null) { sessionExpiredHandler = handler }
 export function setAccessToken(token: string | null) { accessToken = token }
 export function getAccessToken() { return accessToken }
 export function getApiBaseUrl() { return API_BASE_URL }
@@ -43,7 +45,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   let response = await send()
   if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
     if (await refreshAccessToken()) response = await send()
-    else setAccessToken(null)
+    else {
+      setAccessToken(null)
+      sessionExpiredHandler?.()
+    }
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: string; error?: string } | null
