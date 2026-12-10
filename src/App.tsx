@@ -151,7 +151,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             <div className="quick-wrap">
               <button className="button button-primary" onClick={() => setShowQuick(!showQuick)}><Plus size={17}/> Quick action <ChevronDown size={14}/></button>
               {showQuick && <div className="quick-menu">
-                {['Create booking', 'New job card', 'Add customer', 'Record payment'].map(label => <button key={label} onClick={() => { setActive(label); setShowQuick(false) }}>{label}<ArrowRight size={14}/></button>)}
+                {['Create booking', 'New job card', 'Add customer'].map(label => <button key={label} onClick={() => { setActive(label === 'Create booking' ? 'Bookings' : label === 'New job card' ? 'Job Cards' : 'Customers'); setShowQuick(false) }}>{label}<ArrowRight size={14}/></button>)}
               </div>}
             </div>
           </div>
