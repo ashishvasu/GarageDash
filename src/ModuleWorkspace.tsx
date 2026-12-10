@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { garageApi, type JobCard, type Customer, type Vehicle, type Booking, type BookingStatus, type GarageService, type GarageServiceType, type AvailabilitySlot } from './api'
 import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
 
-type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string }
+type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string; resourceId?: string; customerId?: string }
 
 const descriptions: Record<string, string> = {
   Bookings: 'Review requests, confirm appointments and manage your daily schedule.',
@@ -74,6 +74,10 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [vehicleModel, setVehicleModel] = useState('')
   const [vehicleOdometer, setVehicleOdometer] = useState('0')
   const [vehicleType, setVehicleType] = useState<'CAR'|'BIKE'>('CAR')
+  const [vehicleHistory, setVehicleHistory] = useState<unknown[] | null>(null)
+  const [stockAdjustmentQuantity, setStockAdjustmentQuantity] = useState('1')
+  const [stockAdjustmentType, setStockAdjustmentType] = useState<'PURCHASE'|'ADJUSTMENT_IN'|'ADJUSTMENT_OUT'|'RETURN'>('PURCHASE')
+  const [stockAdjustmentNote, setStockAdjustmentNote] = useState('')
   const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
 
   useEffect(() => {
@@ -90,7 +94,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       if (section === 'Vehicles') {
         const rows = await garageApi.customers(garageId)
         const vehiclesByCustomer = await Promise.all(rows.map(async customer => ({ customer, vehicles: await garageApi.vehicles(garageId, customer.id) })))
-        return vehiclesByCustomer.flatMap(({ customer, vehicles }) => vehicles.map(vehicle => ({ id: vehicle.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' })))
+        return vehiclesByCustomer.flatMap(({ customer, vehicles }) => vehicles.map(vehicle => ({ id: vehicle.id, customerId: customer.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' })))
       }
       if (section === 'Inventory') {
         const rows = await garageApi.inventory(garageId)
@@ -98,7 +102,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
       }
       if (section === 'Staff') {
         const rows = await garageApi.staff(garageId)
-        return rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone, detail: row.role, status: row.active ? 'ACTIVE' : 'INACTIVE' }))
+        return rows.map(row => ({ id: row.id, resourceId: row.userId, title: row.name, subtitle: row.phone, detail: row.role, status: row.active ? 'ACTIVE' : 'INACTIVE' }))
       }
       const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
       const page = await garageApi.jobCards(garageId, statuses)
@@ -205,7 +209,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     try {
       const created = await garageApi.createVehicle(garageId, customerId, { registrationNumber: vehicleRegistration.trim().toUpperCase(), make: vehicleMake.trim(), model: vehicleModel.trim(), odometerReading: Number(vehicleOdometer), vehicleType })
       const customer = customers.find(row => row.id === customerId)
-      const record: RecordItem = { id: created.id, title: created.registrationNumber, subtitle: (customer?.name ?? 'Customer') + ' · ' + created.make + ' ' + created.model, detail: 'Odometer: ' + created.odometerReading + ' km', status: created.active ? 'ACTIVE' : 'INACTIVE' }
+      const record: RecordItem = { id: created.id, customerId, title: created.registrationNumber, subtitle: (customer?.name ?? 'Customer') + ' · ' + created.make + ' ' + created.model, detail: 'Odometer: ' + created.odometerReading + ' km', status: created.active ? 'ACTIVE' : 'INACTIVE' }
       setLiveRecords(current => [record, ...(current ?? []).filter(item => item.id !== record.id)])
       setMutationMessage('Vehicle registered and linked to the customer.')
       setCreating(false); setCustomerId(''); setVehicleRegistration(''); setVehicleMake(''); setVehicleModel(''); setVehicleOdometer('0'); setVehicleType('CAR')
@@ -219,7 +223,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     setSaving(true); setMutationError(''); setMutationMessage('')
     try {
       const created = await garageApi.createStaff(garageId, { name: staffName.trim(), phone: staffPhone.trim(), email: staffEmail.trim() || undefined, role: staffRole })
-      const row: RecordItem = { id: created.id, title: created.name, subtitle: created.phone, detail: created.role, status: created.active ? 'ACTIVE' : 'INACTIVE' }
+      const row: RecordItem = { id: created.id, resourceId: created.userId, title: created.name, subtitle: created.phone, detail: created.role, status: created.active ? 'ACTIVE' : 'INACTIVE' }
       setLiveRecords(current => [row, ...(current ?? []).filter(item => item.id !== row.id)])
       setMutationMessage('Staff member added.')
       setCreating(false); setStaffName(''); setStaffPhone(''); setStaffEmail(''); setStaffRole('STAFF')
@@ -247,11 +251,49 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   }
 
   async function openJobCard(record: RecordItem) {
-    setSelected(record); setDetailJob(null); setDetailLoading(true); setMutationError('')
-    if (!garageId || section !== 'Job Cards') { setDetailLoading(false); return }
-    try { setDetailJob(await garageApi.jobCard(garageId, record.id)) }
-    catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load job card details') }
+    setSelected(record); setDetailJob(null); setVehicleHistory(null); setDetailLoading(true); setMutationError('')
+    if (!garageId) { setDetailLoading(false); return }
+    try {
+      if (section === 'Job Cards') setDetailJob(await garageApi.jobCard(garageId, record.id))
+      else if (section === 'Vehicles' && record.customerId) setVehicleHistory(await garageApi.vehicleHistory(garageId, record.customerId, record.id))
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load record details') }
     finally { setDetailLoading(false) }
+  }
+
+  async function adjustSelectedStock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!garageId || !selected) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      const updated = await garageApi.adjustInventory(garageId, selected.id, { quantity: Number(stockAdjustmentQuantity), type: stockAdjustmentType, note: stockAdjustmentNote.trim() || undefined })
+      setLiveRecords(current => (current ?? []).map(row => row.id === updated.id ? { ...row, detail: 'Reorder level: ' + updated.reorderLevel, status: updated.quantityOnHand <= updated.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: updated.quantityOnHand + ' units' } : row))
+      setSelected(current => current ? { ...current, detail: 'Reorder level: ' + updated.reorderLevel, status: updated.quantityOnHand <= updated.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: updated.quantityOnHand + ' units' } : current)
+      setMutationMessage('Stock movement recorded by the backend.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to adjust stock') }
+    finally { setSaving(false) }
+  }
+
+  async function deactivateSelectedStaff() {
+    if (!garageId || !selected?.resourceId) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      await garageApi.deactivateStaff(garageId, selected.resourceId)
+      setLiveRecords(current => (current ?? []).map(row => row.id === selected.id ? { ...row, status: 'INACTIVE' } : row))
+      setSelected(current => current ? { ...current, status: 'INACTIVE' } : current)
+      setMutationMessage('Staff membership deactivated.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to deactivate staff member') }
+    finally { setSaving(false) }
+  }
+
+  async function removeSelectedCustomer() {
+    if (!garageId || !selected) return
+    setSaving(true); setMutationError(''); setMutationMessage('')
+    try {
+      await garageApi.removeCustomer(garageId, selected.id)
+      setLiveRecords(current => (current ?? []).filter(row => row.id !== selected.id))
+      setSelected(null); setMutationMessage('Customer association removed from this garage.')
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to remove customer') }
+    finally { setSaving(false) }
   }
 
   async function changeJobCardStatus(status: JobCard['status']) {
@@ -375,6 +417,17 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
           <div className="module-detail-block"><small>Details</small><b>{detailJob?.reportedIssue || detailJob?.diagnosis || selected?.detail}</b></div>
           <div className="module-detail-block"><small>Status</small><b>{detailJob?.status || selected?.status}</b></div>
           {detailJob && <><div className="module-detail-block"><small>Odometer</small><b>{detailJob.odometerReading ?? 'Not recorded'}</b></div><div className="module-detail-block"><small>Technician notes</small><b>{detailJob.technicianNotes || '—'}</b></div></>}
+          {section === 'Vehicles' && detailLoading && <p>Loading vehicle service history…</p>}
+          {section === 'Vehicles' && vehicleHistory && <div className="module-detail-block"><small>Service history</small><b>{vehicleHistory.length} records returned by backend</b>{vehicleHistory.map((entry, index) => <pre key={index} style={{whiteSpace:'pre-wrap',fontSize:12}}>{JSON.stringify(entry, null, 2)}</pre>)}</div>}
+          {section === 'Inventory' && <form onSubmit={adjustSelectedStock}>
+            <div className="module-detail-block"><small>Current stock</small><b>{selected?.amount ?? '—'}</b></div>
+            <label className="module-field">Movement type<select value={stockAdjustmentType} onChange={event => setStockAdjustmentType(event.target.value as typeof stockAdjustmentType)}><option value="PURCHASE">Purchase</option><option value="ADJUSTMENT_IN">Adjustment in</option><option value="ADJUSTMENT_OUT">Adjustment out</option><option value="RETURN">Return</option></select></label>
+            <label className="module-field">Quantity<input type="number" min="1" step="1" required value={stockAdjustmentQuantity} onChange={event => setStockAdjustmentQuantity(event.target.value)}/></label>
+            <label className="module-field">Note<input maxLength={500} value={stockAdjustmentNote} onChange={event => setStockAdjustmentNote(event.target.value)} /></label>
+            <button className="button button-primary module-drawer-action" type="submit" disabled={saving || Number(stockAdjustmentQuantity) < 1}>Record stock movement</button>
+          </form>}
+          {section === 'Staff' && selected?.status === 'ACTIVE' && <button className="button button-secondary module-drawer-action" disabled={saving} onClick={() => void deactivateSelectedStaff()}>Deactivate staff access</button>}
+          {section === 'Customers' && <button className="button button-secondary module-drawer-action" disabled={saving} onClick={() => void removeSelectedCustomer()}>Remove customer from garage</button>}
           {section === 'Job Cards' && detailJob && <div className="module-status-actions">
             {detailJob.status === 'OPEN' && <><button className="button button-primary" disabled={saving} onClick={() => void changeJobCardStatus('IN_PROGRESS')}>Start work</button><button className="button button-secondary" disabled={saving} onClick={() => void changeJobCardStatus('CANCELLED')}>Cancel job card</button></>}
             {detailJob.status === 'IN_PROGRESS' && <><button className="button button-primary" disabled={saving} onClick={() => void changeJobCardStatus('READY_FOR_DELIVERY')}>Mark ready</button><button className="button button-secondary" disabled={saving} onClick={() => void changeJobCardStatus('CANCELLED')}>Cancel job card</button></>}
