@@ -6,9 +6,16 @@ export type JwtClaims = { sub: string; userId?: string; garageIds?: string[]; ro
 let accessToken: string | null = null
 let refreshPromise: Promise<boolean> | null = null
 let sessionExpiredHandler: (() => void) | null = null
+const GET_CACHE_TTL_MS = 1_500
+const getRequestCache = new Map<string, { expiresAt: number; promise: Promise<unknown> }>()
+
+function clearGetRequestCache() { getRequestCache.clear() }
 
 export function setSessionExpiredHandler(handler: (() => void) | null) { sessionExpiredHandler = handler }
-export function setAccessToken(token: string | null) { accessToken = token }
+export function setAccessToken(token: string | null) {
+  if (accessToken !== token) clearGetRequestCache()
+  accessToken = token
+}
 export function getAccessToken() { return accessToken }
 export function getApiBaseUrl() { return API_BASE_URL }
 
@@ -34,8 +41,10 @@ async function refreshAccessToken(): Promise<boolean> {
   return refreshPromise
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function performApiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!API_BASE_URL) throw new Error('VITE_API_BASE_URL is missing. Set it in .env.local and restart Vite.')
+  const method = (init.method || 'GET').toUpperCase()
+  if (method !== 'GET') clearGetRequestCache()
   const send = () => {
     const headers = new Headers(init.headers)
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
@@ -52,11 +61,33 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: string; error?: string } | null
-    const message = response.status === 403 ? 'You do not have permission to perform this action.' : payload?.message || payload?.error || `Request failed (${response.status})`
+    const retryAfter = response.headers.get('Retry-After')
+    const rateLimitHint = response.status === 429 && retryAfter ? ` Please retry in ${retryAfter} seconds.` : ''
+    const message = response.status === 403
+      ? 'You do not have permission to perform this action.'
+      : (payload?.message || payload?.error || `Request failed (${response.status})`) + rateLimitHint
     throw new Error(message)
   }
   if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
+  const result = await response.json() as T
+  if (method !== 'GET') clearGetRequestCache()
+  return result
+}
+
+export function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method || 'GET').toUpperCase()
+  if (method !== 'GET') return performApiRequest<T>(path, init)
+
+  const cached = getRequestCache.get(path)
+  if (cached && cached.expiresAt > Date.now()) return cached.promise as Promise<T>
+  if (cached) getRequestCache.delete(path)
+
+  const promise = performApiRequest<T>(path, init)
+  getRequestCache.set(path, { expiresAt: Date.now() + GET_CACHE_TTL_MS, promise })
+  promise.catch(() => {
+    if (getRequestCache.get(path)?.promise === promise) getRequestCache.delete(path)
+  })
+  return promise
 }
 
 export async function login(identifier: string, password: string) {
