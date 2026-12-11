@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard } from './api'
+import { garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard, type Customer, type Vehicle } from './api'
 
 function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100) }
 
@@ -84,6 +84,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [invoicePaymentsRows, setInvoicePaymentsRows] = useState<InvoicePayment[]>([])
   const [workOrderRows, setWorkOrderRows] = useState<WorkOrder[]>([])
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null)
+  const [selectedJobContext, setSelectedJobContext] = useState<{customer?:Customer;vehicle?:Vehicle} | null>(null)
   const [listLoading, setListLoading] = useState(false)
   const [operationalPage, setOperationalPage] = useState(0)
   const [operationalTotalPages, setOperationalTotalPages] = useState(0)
@@ -117,6 +118,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setSelectedInvoice(null)
     setInvoicePaymentsRows([])
     setSelectedWorkOrder(null)
+    setSelectedJobContext(null)
     setInvoiceRows([])
     setWorkOrderRows([])
     setJobCardOptions([])
@@ -188,23 +190,35 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     return () => { cancelled = true }
   }, [garageId, section, operationalPage, jobCardPage, jobCardCustomerFilter, jobCardVehicleFilter])
 
+  const loadJobContext = async (jobId: string, selectedGarageId: string) => {
+    const job = await garageApi.jobCard(selectedGarageId, jobId)
+    const [customer, vehicles] = await Promise.all([
+      garageApi.customer(selectedGarageId, job.customerId),
+      garageApi.vehicles(selectedGarageId, job.customerId),
+    ])
+    return { customer, vehicle: vehicles.find(vehicle => vehicle.id === job.vehicleId) }
+  }
+
   const selectInvoice = async (invoice: Invoice) => {
     if (!garageId) return
     const requestId = ++invoiceRequestId.current
     const selectedGarageId = garageId
     setSelectedInvoice(invoice)
+    setSelectedJobContext(null)
     setInvoicePaymentsRows([])
     setResourceId(invoice.id)
     setError('')
     setMessage('')
     try {
-      const [fresh, payments] = await Promise.all([
+      const [fresh, payments, jobContext] = await Promise.all([
         garageApi.invoice(selectedGarageId, invoice.id),
         garageApi.invoicePayments(selectedGarageId, invoice.id),
+        loadJobContext(invoice.jobCardId, selectedGarageId),
       ])
       if (requestId !== invoiceRequestId.current || activeGarageId.current !== selectedGarageId) return
       setSelectedInvoice(fresh)
       setInvoicePaymentsRows(payments)
+      setSelectedJobContext(jobContext)
     } catch (e) {
       if (requestId !== invoiceRequestId.current || activeGarageId.current !== selectedGarageId) return
       setError(e instanceof Error ? e.message : 'Unable to load invoice details.')
@@ -216,12 +230,14 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     const requestId = ++workOrderRequestId.current
     const selectedGarageId = garageId
     setSelectedWorkOrder(order)
+    setSelectedJobContext(null)
     setResourceId(order.id)
     setError('')
     try {
-      const detail = await garageApi.workOrder(selectedGarageId, order.id)
+      const [detail, jobContext] = await Promise.all([garageApi.workOrder(selectedGarageId, order.id), loadJobContext(order.jobCardId, selectedGarageId)])
       if (requestId !== workOrderRequestId.current || activeGarageId.current !== selectedGarageId) return
       setSelectedWorkOrder(detail)
+      setSelectedJobContext(jobContext)
     } catch (e) {
       if (requestId !== workOrderRequestId.current || activeGarageId.current !== selectedGarageId) return
       setError(e instanceof Error ? e.message : 'Unable to load work order details.')
@@ -286,7 +302,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       <div className="workflow-grid"><label className="module-field">Filter by customer ID<input value={jobCardCustomerFilter} onChange={e=>{setJobCardCustomerFilter(e.target.value);setJobCardPage(0)}} placeholder="Customer UUID (optional)"/></label><label className="module-field">Filter by vehicle ID<input value={jobCardVehicleFilter} onChange={e=>{setJobCardVehicleFilter(e.target.value);setJobCardPage(0)}} placeholder="Vehicle UUID (optional)"/></label></div><label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue || 'Service work'}</option>)}</select></label>{jobCardTotalPages>1 && jobCardPagination}
       {button('Create work order',async()=>{const created=await garageApi.createWorkOrder(garageId!,jobCardId);setSelectedWorkOrder(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
     </section>
-    {selectedWorkOrder && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Work order detail</h2><p>Job card {selectedWorkOrder.jobCardId.slice(0,8)} · Updated {new Date(selectedWorkOrder.updatedAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedWorkOrder.status.toLowerCase().replaceAll('_','-')}>{selectedWorkOrder.status.replaceAll('_',' ')}</span></div>
+    {selectedWorkOrder && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Work order detail</h2><p>{selectedJobContext?.customer?.name || 'Customer details unavailable'} · {selectedJobContext?.vehicle ? `${selectedJobContext.vehicle.registrationNumber} · ${selectedJobContext.vehicle.make} ${selectedJobContext.vehicle.model}` : 'Vehicle details unavailable'} · Job card {selectedWorkOrder.jobCardId.slice(0,8)} · Updated {new Date(selectedWorkOrder.updatedAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedWorkOrder.status.toLowerCase().replaceAll('_','-')}>{selectedWorkOrder.status.replaceAll('_',' ')}</span></div>
       <div className="ops-line-list">{selectedWorkOrder.items.map(item=><div className="ops-line" key={item.id}><div><b>{item.description}</b><small>{item.type} · Planned {item.plannedQuantity} · Actual {item.actualQuantity}{item.completedAt?' · Completed':''}</small></div><strong>{formatINR(item.unitPrice*item.plannedQuantity-item.discount+item.tax)}</strong>{!item.completedAt && <div className="ops-complete-item"><label className="module-field">Actual quantity<input type="number" min="0.01" step="0.01" value={actualQuantity} onChange={e=>setActualQuantity(e.target.value)}/></label><label className="module-field">Technician notes<input value={technicianNotes} onChange={e=>setTechnicianNotes(e.target.value)}/></label><button type="button" disabled={busy || !Number.isFinite(Number(actualQuantity)) || Number(actualQuantity)<=0} onClick={()=>void run('Work item completion',async()=>{const updated=await garageApi.completeWorkOrderItem(garageId!,selectedWorkOrder.id,item.id,{actualQuantity:Number(actualQuantity),technicianNotes:technicianNotes.trim()||undefined});const detail=await garageApi.workOrder(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(detail);setMessage('Work item completed.');setActualQuantity('1');setTechnicianNotes('');return updated})}>Complete</button></div>}</div>)}</div>
       {selectedWorkOrder.status==='OPEN' || selectedWorkOrder.status==='IN_PROGRESS' ? <div className="ops-editor"><div className="workflow-grid">{select('Item type',itemType,setItemType,itemTypes)}{field('Description',description,setDescription)}{field('Quantity',quantity,setQuantity,'number')}{field('Unit price (₹)',unitPrice,setUnitPrice,'number')}</div>{button('Add line item',async()=>{const created=await garageApi.addWorkOrderItem(garageId!,selectedWorkOrder.id,{type:itemType,description,quantity:Number(quantity),unitPrice:Math.round(Number(unitPrice)*100)});setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));setDescription('');return created},!description.trim()||Number(quantity)<1||Number(unitPrice)<0)}</div>:null}
       <div className="workflow-actions">{button('Map approved quote',async()=>{await garageApi.mapWorkOrderQuote(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));return {updated:true}},!selectedWorkOrder.quoteId)}{button('Map estimate items',async()=>{await garageApi.mapWorkOrderEstimate(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));return {updated:true}},!selectedWorkOrder.estimateId)}
@@ -311,7 +327,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {field('Invoice notes',notes,setNotes)}
       {button('Create draft invoice',async()=>{const created=await garageApi.createInvoice(garageId!,jobCardId,notes);setSelectedInvoice(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
     </section>}
-    {selectedInvoice && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Invoice {selectedInvoice.id.slice(0,8)}</h2><p>Job card {selectedInvoice.jobCardId.slice(0,8)} · Created {new Date(selectedInvoice.createdAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedInvoice.status.toLowerCase().replaceAll('_','-')}>{selectedInvoice.status.replaceAll('_',' ')}</span></div>
+    {selectedInvoice && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Invoice {selectedInvoice.id.slice(0,8)}</h2><p>{selectedJobContext?.customer?.name || 'Customer details unavailable'} · {selectedJobContext?.vehicle ? `${selectedJobContext.vehicle.registrationNumber} · ${selectedJobContext.vehicle.make} ${selectedJobContext.vehicle.model}` : 'Vehicle details unavailable'} · Job card {selectedInvoice.jobCardId.slice(0,8)} · Created {new Date(selectedInvoice.createdAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedInvoice.status.toLowerCase().replaceAll('_','-')}>{selectedInvoice.status.replaceAll('_',' ')}</span></div>
       <div className="ops-financial-grid"><div><small>Invoice total</small><b>{formatINR(selectedInvoice.total)}</b></div><div><small>Paid</small><b>{formatINR(selectedInvoice.amountPaid)}</b></div><div><small>Balance due</small><b>{formatINR(Math.max(0,selectedInvoice.total-selectedInvoice.amountPaid))}</b></div></div>
       <div className="ops-breakdown"><span>Subtotal <b>{formatINR(selectedInvoice.subtotal)}</b></span><span>Discount <b>{formatINR(selectedInvoice.discount)}</b></span><span>Tax <b>{formatINR(selectedInvoice.tax)}</b></span><span>Pickup & drop <b>{formatINR(selectedInvoice.pickupDropCharges)}</b></span></div>
       <div className="workflow-actions">{selectedInvoice.status==='DRAFT'&&button('Issue invoice',async()=>{const updated=await garageApi.issueInvoice(garageId!,selectedInvoice.id);setSelectedInvoice(updated);await refreshOperationalLists();return updated})}{['DRAFT','ISSUED'].includes(selectedInvoice.status)&&button('Cancel invoice',async()=>{if(!window.confirm('Cancel this invoice? This changes a financial record.'))return {cancelled:true};const updated=await garageApi.cancelInvoice(garageId!,selectedInvoice.id);setSelectedInvoice(updated);await refreshOperationalLists();return updated})}</div>
