@@ -29,7 +29,10 @@ const navItems: NavItem[] = [
 ]
 
 function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promise<void> }) {
-  const garageId = session.garageIds?.[0]
+  const garageIds = session.garageIds ?? []
+  const [activeGarageId, setActiveGarageId] = useState(garageIds[0] ?? '')
+  const garageId = activeGarageId || undefined
+  const [garageOptions, setGarageOptions] = useState<Garage[]>([])
   const [garage, setGarage] = useState<Garage | null>(null)
   const [garageError, setGarageError] = useState('')
   const [dashboardLoading, setDashboardLoading] = useState(false)
@@ -59,6 +62,19 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
     }).finally(() => { if (!cancelled) setDashboardLoading(false) })
     return () => { cancelled = true }
   }, [garageId])
+  useEffect(() => {
+    const membershipIds = session.garageIds ?? []
+    if (!membershipIds.includes(activeGarageId)) setActiveGarageId(membershipIds[0] ?? '')
+  }, [session.garageIds?.join('|'), activeGarageId])
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.allSettled(garageIds.map(id => garageApi.garage(id))).then(results => {
+      if (!cancelled) setGarageOptions(results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []))
+    })
+    return () => { cancelled = true }
+  }, [session.garageIds?.join('|')])
+
   useEffect(() => {
     let cancelled = false
     setGarage(null)
@@ -93,11 +109,13 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         <BrandLogo />
         <button className="icon-btn mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
-      <button className="garage-switch" type="button" aria-label="Current garage workspace" disabled>
+      <div className="garage-switch">
         <div className="garage-avatar">AG</div>
-        <div className="garage-meta"><b>{garage?.name ?? (garageError ? 'Garage unavailable' : 'Loading garage…')}</b><small>{[garage?.city, garage?.state].filter(Boolean).join(', ') || (garageError ? 'Check account access' : 'Garage workspace')}</small></div>
-        <ChevronDown size={16} />
-      </button>
+        <div className="garage-meta"><b>{garage?.name ?? (garageError ? 'Garage unavailable' : 'Loading garage…')}</b><small>{[garage?.city, garage?.state].filter(Boolean).join(', ') || (garageError ? 'Check account access' : 'Garage workspace')}</small>
+          {garageIds.length > 1 && <select aria-label="Switch garage" value={garageId ?? ''} onChange={event => setActiveGarageId(event.target.value)}>{garageOptions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select>}
+        </div>
+        {garageIds.length > 1 && <ChevronDown size={16}/>}
+      </div>
       <nav className="navigation">
         {['WORKSPACE', 'BUSINESS', 'OPERATIONS'].map(group => (
           <div className="nav-group" key={group}>
