@@ -41,6 +41,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [workItemDrafts, setWorkItemDrafts] = useState<Record<string, { actualQuantity: string; technicianNotes: string }>>({})
   const [paymentOutcomeUnknown, setPaymentOutcomeUnknown] = useState(false)
   const [registerStatus, setRegisterStatus] = useState('ALL')
+  const [registerSearch, setRegisterSearch] = useState('')
+  const [registerFromDate, setRegisterFromDate] = useState('')
+  const [registerToDate, setRegisterToDate] = useState('')
   const [transferType, setTransferType] = useState<'PICKUP'|'DROP'>('PICKUP')
   const [transferAddress, setTransferAddress] = useState('')
   const [transferLat, setTransferLat] = useState('')
@@ -316,7 +319,17 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   }
 
   const pagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || operationalPage <= 0} onClick={() => setOperationalPage(page => Math.max(0, page - 1))}>Previous</button><span>Page {operationalPage + 1}{operationalTotalPages > 0 ? ` of ${operationalTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || operationalTotalPages === 0 || operationalPage + 1 >= operationalTotalPages} onClick={() => setOperationalPage(page => page + 1)}>Next</button></div>
-  const registerFilter = <label className="module-field ops-register-filter">Status<select value={registerStatus} onChange={event => { setRegisterStatus(event.target.value); setOperationalPage(0); setSelectedInvoice(null); setSelectedWorkOrder(null) }}><option value="ALL">All statuses</option>{(section === 'Work Orders' ? ['OPEN','IN_PROGRESS','ON_HOLD','COMPLETED','CANCELLED'] : ['DRAFT','ISSUED','PARTIALLY_PAID','PAID','CANCELLED']).map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
+  const registerFilter = <><label className="module-field ops-register-filter">Status<select value={registerStatus} onChange={event => { setRegisterStatus(event.target.value); setOperationalPage(0); setSelectedInvoice(null); setSelectedWorkOrder(null) }}><option value="ALL">All statuses</option>{(section === 'Work Orders' ? ['OPEN','IN_PROGRESS','ON_HOLD','COMPLETED','CANCELLED'] : ['DRAFT','ISSUED','PARTIALLY_PAID','PAID','CANCELLED']).map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label><label className="module-field ops-register-filter">Search this page<input type="search" value={registerSearch} onChange={event=>setRegisterSearch(event.target.value)} placeholder="Invoice / job card ID"/></label><label className="module-field ops-register-filter">From<input type="date" value={registerFromDate} onChange={event=>setRegisterFromDate(event.target.value)}/></label><label className="module-field ops-register-filter">To<input type="date" min={registerFromDate || undefined} value={registerToDate} onChange={event=>setRegisterToDate(event.target.value)}/></label></>
+
+  const matchesRegisterFilters = (row: Invoice | WorkOrder) => {
+    const query = registerSearch.trim().toLowerCase()
+    const searchable = [row.id, row.jobCardId, row.status].join(' ').toLowerCase()
+    const createdDate = 'createdAt' in row ? row.createdAt : row.updatedAt
+    const day = createdDate ? new Date(createdDate).toLocaleDateString('en-CA') : ''
+    return (!query || searchable.includes(query)) && (!registerFromDate || day >= registerFromDate) && (!registerToDate || day <= registerToDate)
+  }
+  const visibleInvoiceRows = invoiceRows.filter(matchesRegisterFilters)
+  const visibleWorkOrderRows = workOrderRows.filter(matchesRegisterFilters)
 
   const titleMap: Record<string,string> = {
     'Quotes & Estimates':'Estimates and quotes','Work Orders':'Work orders','Invoices':'Invoices',
@@ -350,7 +363,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   </>
   else if (section === 'Work Orders') panel = <>
     <OperationalRegister title="Workshop work queue" description="Track active work, planned parts and labour, and completion progress." count={workOrderRows.length} loading={listLoading} filter={registerFilter} error={listError} emptyMessage="No work orders found. Create one from an active job card below." pagination={operationalTotalPages > 1 ? pagination : undefined}>
-      {workOrderRows.map(order=><OperationalRegisterRow key={order.id} selected={selectedWorkOrder?.id===order.id} onClick={()=>void selectWorkOrder(order)} title={registerJobContexts[order.jobCardId]?.customer?.name || 'Customer unavailable'} subtitle={registerJobContexts[order.jobCardId]?.vehicle ? `${registerJobContexts[order.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[order.jobCardId]?.vehicle?.make} ${registerJobContexts[order.jobCardId]?.vehicle?.model}` : `Job card ${order.jobCardId.slice(0,8)} · ${order.items.length} line items`} status={order.status} total={formatINR(order.items.reduce((sum,item)=>sum+item.unitPrice*item.plannedQuantity-item.discount+item.tax,0))} />)}
+      {visibleWorkOrderRows.map(order=><OperationalRegisterRow key={order.id} selected={selectedWorkOrder?.id===order.id} onClick={()=>void selectWorkOrder(order)} title={registerJobContexts[order.jobCardId]?.customer?.name || 'Customer unavailable'} subtitle={registerJobContexts[order.jobCardId]?.vehicle ? `${registerJobContexts[order.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[order.jobCardId]?.vehicle?.make} ${registerJobContexts[order.jobCardId]?.vehicle?.model}` : `Job card ${order.jobCardId.slice(0,8)} · ${order.items.length} line items`} status={order.status} total={formatINR(order.items.reduce((sum,item)=>sum+item.unitPrice*item.plannedQuantity-item.discount+item.tax,0))} />)}
     </OperationalRegister>
     <section className="panel workflow-panel"><h2>Create work order</h2><p>Start from an existing job card. No IDs need to be copied from another screen.</p>
       <JobCardPicker garageId={garageId!} value={jobCardId} onChange={setJobCardId} />
@@ -369,7 +382,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   </>
   else if (section === 'Invoices' || section === 'Payments') panel = <>
     <OperationalRegister title={section==='Payments'?'Payment collection':'Invoice register'} description={section==='Payments'?'Select an invoice to review its payment history and collect an outstanding balance.':'Review draft, issued, partially paid and settled invoices.'} count={invoiceRows.length} loading={listLoading} filter={registerFilter} error={listError} emptyMessage="No invoices found for this garage." pagination={operationalTotalPages > 1 ? pagination : undefined}>
-      {invoiceRows.map(invoice=><OperationalRegisterRow key={invoice.id} selected={selectedInvoice?.id===invoice.id} onClick={()=>void selectInvoice(invoice)} title={registerJobContexts[invoice.jobCardId]?.customer?.name || `Invoice ${invoice.id.slice(0,8)}`} subtitle={`${registerJobContexts[invoice.jobCardId]?.vehicle ? `${registerJobContexts[invoice.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[invoice.jobCardId]?.vehicle?.make} ${registerJobContexts[invoice.jobCardId]?.vehicle?.model}` : `Job card ${invoice.jobCardId.slice(0,8)}`} · ${new Date(invoice.createdAt).toLocaleDateString('en-IN')}`} status={invoice.status} total={formatINR(invoice.total)} />)}
+      {visibleInvoiceRows.map(invoice=><OperationalRegisterRow key={invoice.id} selected={selectedInvoice?.id===invoice.id} onClick={()=>void selectInvoice(invoice)} title={registerJobContexts[invoice.jobCardId]?.customer?.name || `Invoice ${invoice.id.slice(0,8)}`} subtitle={`${registerJobContexts[invoice.jobCardId]?.vehicle ? `${registerJobContexts[invoice.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[invoice.jobCardId]?.vehicle?.make} ${registerJobContexts[invoice.jobCardId]?.vehicle?.model}` : `Job card ${invoice.jobCardId.slice(0,8)}`} · ${new Date(invoice.createdAt).toLocaleDateString('en-IN')}`} status={invoice.status} total={formatINR(invoice.total)} />)}
     </OperationalRegister>
     {section==='Invoices' && <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
       <JobCardPicker garageId={garageId!} value={jobCardId} onChange={setJobCardId} serviceLabel="Workshop service" />
