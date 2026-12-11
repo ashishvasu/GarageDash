@@ -1,6 +1,8 @@
+function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100) }
+
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { garageApi, type GarageServiceType } from './api'
+import { garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue } from './api'
 
 type Props = { section: string; garageId?: string }
 const itemTypes = ['LABOUR', 'PART', 'SERVICE', 'OTHER'] as const
@@ -68,6 +70,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [result, setResult] = useState<unknown>(null)
+  const [reportSummary, setReportSummary] = useState<DashboardSummary | null>(null)
+  const [reportRevenue, setReportRevenue] = useState<DashboardRevenue | null>(null)
 
   const run = async (label: string, operation: () => Promise<unknown>) => {
     if (!garageId) { setError('No active garage membership is available.'); return }
@@ -92,6 +96,28 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   useEffect(() => {
     setOtpVerified(false)
   }, [resourceId, otpPurpose, otp])
+
+  useEffect(() => {
+    if (!garageId || section !== 'Reports') return
+    let cancelled = false
+    const to = new Date()
+    const from = new Date(to)
+    from.setDate(from.getDate() - 29)
+    const date = (value: Date) => {
+      const year = value.getFullYear()
+      const month = String(value.getMonth() + 1).padStart(2, '0')
+      const day = String(value.getDate()).padStart(2, '0')
+      return year + '-' + month + '-' + day
+    }
+    Promise.allSettled([garageApi.dashboardSummary(garageId), garageApi.dashboardRevenue(garageId, date(from), date(to))]).then(([summary, revenue]) => {
+      if (cancelled) return
+      if (summary.status === 'fulfilled') setReportSummary(summary.value)
+      else setError(summary.reason instanceof Error ? summary.reason.message : 'Dashboard summary is unavailable')
+      if (revenue.status === 'fulfilled') setReportRevenue(revenue.value)
+      else setError(revenue.reason instanceof Error ? revenue.reason.message : 'Revenue report is unavailable')
+    })
+    return () => { cancelled = true }
+  }, [garageId, section])
 
   useEffect(() => {
     if (!garageId || section !== 'Settings') return
@@ -177,7 +203,15 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {button('Save capabilities',async()=>{const rows=await garageApi.setCapabilities(garageId!,Object.fromEntries(capabilities.map((cap:any)=>[cap.key,{enabled:cap.enabled}])));setCapabilities(rows);return rows},capabilities.length===0)}
     </section>
   </>
-  else if (section === 'Reports') panel = <section className="panel workflow-panel"><h2>Reporting API unavailable</h2><p>The backend branch currently has no garage-level reporting, revenue-summary or dashboard analytics endpoint. GarageDash intentionally does not calculate financial totals from incomplete client-side data.</p></section>
+  else if (section === 'Reports') panel = <section className="panel workflow-panel"><h2>Garage performance</h2><p>Live, server-calculated metrics. Revenue figures cover the last 30 calendar days and are returned by the backend in paise.</p>
+    <div className="workflow-grid">
+      <div className="metric-card"><div className="metric-top"><span>Total revenue</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.totalRevenue) : '—'}</div><div className="metric-foot"><span>{reportRevenue ? reportRevenue.invoiceCount + ' invoices' : 'Unavailable'}</span></div></div>
+      <div className="metric-card"><div className="metric-top"><span>Collected</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.totalCollected) : '—'}</div><div className="metric-foot"><span>{reportRevenue ? reportRevenue.paidInvoiceCount + ' paid invoices' : 'Unavailable'}</span></div></div>
+      <div className="metric-card"><div className="metric-top"><span>Outstanding</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.outstanding) : '—'}</div><div className="metric-foot"><span>Last 30 days</span></div></div>
+      <div className="metric-card"><div className="metric-top"><span>Active job cards</span></div><div className="metric-value">{reportSummary ? reportSummary.activeJobCards : '—'}</div><div className="metric-foot"><span>{reportSummary ? reportSummary.totalJobCards + ' total job cards' : 'Unavailable'}</span></div></div>
+    </div>
+    <p className="workflow-hint">{reportRevenue ? 'Period: ' + reportRevenue.fromDate + ' to ' + reportRevenue.toDate : 'Revenue data is unavailable for your current permissions or this period.'}</p>
+  </section>
   else if (section === 'Bookings') panel = <section className="panel workflow-panel"><h2>Booking lookup</h2><p>Search a booking by its reference. The booking queue is available in the Bookings workspace.</p>{field('Booking ID',resourceId,setResourceId)}<div className="workflow-actions">{button('Load booking',()=>garageApi.booking(garageId!,resourceId),!resourceId)}{button('Confirm booking',()=>garageApi.updateBookingStatus(garageId!,resourceId,'CONFIRMED'),!resourceId)}{button('Cancel booking',()=>garageApi.updateBookingStatus(garageId!,resourceId,'CANCELLED'),!resourceId)}{button('Mark completed',()=>garageApi.updateBookingStatus(garageId!,resourceId,'COMPLETED'),!resourceId)}</div>{field('New start time',transferSchedule,setTransferSchedule,'datetime-local')}{button('Reschedule booking',()=>garageApi.rescheduleBooking(garageId!,resourceId,transferSchedule),!resourceId || !transferSchedule)}</section>
 
   return <div className="workspace">
