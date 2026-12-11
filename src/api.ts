@@ -141,10 +141,12 @@ export const garageApi = {
   dashboardRecentBookings: (id: string, limit = 8) => apiRequest<{ bookings: DashboardBooking[] }>(`/api/v1/garages/${id}/dashboard/recent-bookings?limit=${limit}`),
   dashboardRecentJobCards: (id: string, limit = 8) => apiRequest<{ jobCards: DashboardJobCard[] }>(`/api/v1/garages/${id}/dashboard/recent-job-cards?limit=${limit}`),
   capabilities: (id: string) => apiRequest<Capability[]>(`/api/v1/garages/${id}/capabilities`),
-  jobCards: (id: string, statuses?: JobCard['status'][] | JobCard['status'], page = 0, size = 50) => {
+  jobCards: (id: string, statuses?: JobCard['status'][] | JobCard['status'], page = 0, size = 50, customerId?: string, vehicleId?: string) => {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
     if (Array.isArray(statuses)) statuses.forEach(status => params.append('statuses', status))
     else if (statuses) params.set('status', statuses)
+    if (customerId) params.set('customerId', customerId)
+    if (vehicleId) params.set('vehicleId', vehicleId)
     return apiRequest<Page<JobCard>>(`/api/v1/garages/${id}/job-cards?${params.toString()}`)
   },
   customers: (id: string, page = 0, size = 20, search = '') => { const params = new URLSearchParams({ page: String(page), size: String(size) }); if (search.trim()) params.set(/^\+?[\d\s()-]+$/.test(search.trim()) ? 'phone' : 'name', search.trim()); return apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?${params.toString()}`) },
