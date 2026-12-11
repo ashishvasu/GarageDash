@@ -39,6 +39,8 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   const [inventoryHasMore, setInventoryHasMore] = useState(false)
   const [bookingPage, setBookingPage] = useState(0)
   const [bookingHasMore, setBookingHasMore] = useState(false)
+  const [customerPage, setCustomerPage] = useState(0)
+  const [customerHasMore, setCustomerHasMore] = useState(false)
   const [nextJobCardPage, setNextJobCardPage] = useState(1)
   const [jobCardsHaveMore, setJobCardsHaveMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -117,11 +119,12 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     setLoading(true)
     const load = async (): Promise<RecordItem[]> => {
       if (section === 'Customers') {
-        const rows = await garageApi.customers(garageId)
+        const rows = await garageApi.customers(garageId, 0, 20, search)
+        setCustomerPage(0); setCustomerHasMore(rows.length === 20)
         return rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone || row.email || 'No contact details', detail: row.email || 'Garage customer', status: 'ACTIVE' }))
       }
       if (section === 'Vehicles') {
-        const rows = await garageApi.customers(garageId)
+        const rows = await garageApi.customers(garageId, 0, 20, search)
         setCustomers(rows)
         if (!vehicleCustomerFilter) return rows.map(customer => ({ id: customer.id, title: customer.name, subtitle: customer.phone || customer.email || 'No contact details', detail: 'Select this customer to load their vehicles', status: 'CUSTOMER' }))
         const customer = rows.find(row => row.id === vehicleCustomerFilter)
@@ -155,7 +158,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load records') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [section, garageId, vehicleCustomerFilter, filter])
+  }, [section, garageId, vehicleCustomerFilter, filter, search])
 
 
   useEffect(() => {
@@ -355,6 +358,11 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         const rows = page.content.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
         setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
         setInventoryPage(page.number ?? page.page ?? 0); setInventoryHasMore(page.hasNext ?? !page.last)
+      } else if (section === 'Customers' && customerHasMore) {
+        const rows = await garageApi.customers(garageId, customerPage + 1, 20, search)
+        const mapped = rows.map(row => ({ id: row.id, title: row.name, subtitle: row.phone || row.email || 'No contact details', detail: row.email || 'Garage customer', status: 'ACTIVE' }))
+        setLiveRecords(current => [...(current ?? []), ...mapped.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
+        setCustomerPage(page => page + 1); setCustomerHasMore(rows.length === 20)
       } else if (section === 'Bookings' && bookingHasMore) {
         const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, bookingPage + 1, 20)
         const rows = page.content.map(booking => ({ id: booking.id, title: 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Customer ' + booking.customerId.slice(0, 8) + ' · Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }))
@@ -583,6 +591,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         </table>{!loading && visible.length === 0 && <div className="module-empty"><Search size={20}/>{error ? 'Records could not be loaded.' : 'No records available.'}</div>}</div>
         {section === 'Job Cards' && jobCardsHaveMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={() => void loadMoreJobCards()} disabled={loading}>{loading ? 'Loading…' : 'Load more job cards'}</button></div>}
         {section === 'Inventory' && inventoryHasMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={() => void loadMoreModuleRecords()} disabled={loading}>{loading ? 'Loading…' : 'Load more inventory'}</button></div>}
+        {section === 'Customers' && customerHasMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={() => void loadMoreModuleRecords()} disabled={loading}>{loading ? 'Loading…' : 'Load more customers'}</button></div>}
         <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records on loaded pages' : 'records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'No backend endpoint connected'}</span></div>
       </div>
     )}
