@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { garageApi, type Garage, type JwtClaims, type JobCard, type Customer, type StockItem } from './api'
+import { garageApi, type Garage, type JwtClaims, type DashboardSummary, type DashboardJobCard, type StockItem } from './api'
 import ModuleWorkspace from './ModuleWorkspace'
 import OperationsWorkspace from './OperationsWorkspace'
 import { BrandLogo } from './brand'
@@ -34,31 +34,28 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [garageError, setGarageError] = useState('')
   const [dashboardLoading, setDashboardLoading] = useState(false)
   const [dashboardError, setDashboardError] = useState('')
-  const [dashboardJobs, setDashboardJobs] = useState<JobCard[]>([])
-  const [dashboardJobTotal, setDashboardJobTotal] = useState(0)
-  const [dashboardActiveJobTotal, setDashboardActiveJobTotal] = useState(0)
-  const [dashboardCustomers, setDashboardCustomers] = useState<Customer[]>([])
+  const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary | null>(null)
+  const [dashboardJobs, setDashboardJobs] = useState<DashboardJobCard[]>([])
   const [dashboardInventory, setDashboardInventory] = useState<StockItem[]>([])
   useEffect(() => {
     let cancelled = false
-    if (!garageId) return
-    setDashboardLoading(true)
-    setDashboardError('')
-    const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
-    Promise.all([
-      garageApi.jobCards(garageId, statuses, 0, 6),
-      garageApi.jobCards(garageId, ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY'], 0, 1),
-      garageApi.customers(garageId),
-      garageApi.inventory(garageId),
-    ]).then(([jobPage, activeJobs, customers, inventory]) => {
+    setDashboardSummary(null); setDashboardJobs([]); setDashboardInventory([])
+    if (!garageId) { setDashboardLoading(false); return }
+    setDashboardLoading(true); setDashboardError('')
+    Promise.allSettled([
+      garageApi.dashboardSummary(garageId),
+      garageApi.dashboardRecentJobCards(garageId, 8),
+      garageApi.lowStock(garageId),
+    ]).then(([summaryResult, jobsResult, inventoryResult]) => {
       if (cancelled) return
-      setDashboardJobs(jobPage.content)
-      setDashboardJobTotal(jobPage.totalElements)
-      setDashboardActiveJobTotal(activeJobs.totalElements)
-      setDashboardCustomers(customers)
-      setDashboardInventory(inventory)
-    }).catch(error => {
-      if (!cancelled) setDashboardError(error instanceof Error ? error.message : 'Unable to load dashboard data')
+      const failures: string[] = []
+      if (summaryResult.status === 'fulfilled') setDashboardSummary(summaryResult.value)
+      else failures.push('Dashboard summary is unavailable')
+      if (jobsResult.status === 'fulfilled') setDashboardJobs(jobsResult.value.jobCards ?? [])
+      else failures.push('Recent job cards are unavailable')
+      if (inventoryResult.status === 'fulfilled') setDashboardInventory(inventoryResult.value)
+      else failures.push('Inventory watch is unavailable')
+      setDashboardError(failures.join('. '))
     }).finally(() => { if (!cancelled) setDashboardLoading(false) })
     return () => { cancelled = true }
   }, [garageId])
@@ -97,7 +94,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         <BrandLogo />
         <button className="icon-btn mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
-      <button className="garage-switch">
+      <button className="garage-switch" type="button" aria-label="Current garage workspace" disabled>
         <div className="garage-avatar">AG</div>
         <div className="garage-meta"><b>{garage?.name ?? (garageError ? 'Garage unavailable' : 'Loading garage…')}</b><small>{[garage?.city, garage?.state].filter(Boolean).join(', ') || (garageError ? 'Check account access' : 'Garage workspace')}</small></div>
         <ChevronDown size={16} />
@@ -154,7 +151,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             <p className="subheading">{active === 'Dashboard' ? "Here's what's happening at your garage today." : `Manage your garage's ${active.toLowerCase()} and keep operations moving.`}</p>
           </div>
           <div className="welcome-actions">
-            <button className="button button-secondary" onClick={() => setPeriod(period === 'This week' ? 'This month' : 'This week')}><CalendarDays size={16}/>{period}<ChevronDown size={14}/></button>
+            <span className="button button-secondary" aria-label="Dashboard date"><CalendarDays size={16}/>Today</span>
             <div className="quick-wrap">
               <button className="button button-primary" onClick={() => setShowQuick(!showQuick)}><Plus size={17}/> Quick action <ChevronDown size={14}/></button>
               {showQuick && <div className="quick-menu">
@@ -167,10 +164,10 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         {active === 'Dashboard' ? <>
         {dashboardError && <div className="api-banner api-banner-error">{dashboardError}</div>}
         <section className="metric-grid">
-          <Metric title="Job cards" value={dashboardLoading ? '…' : String(dashboardJobTotal)} change="Live API" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
-          <Metric title="Active job cards" value={dashboardLoading ? '…' : String(dashboardActiveJobTotal)} change="Live API" detail="open, in progress & ready" icon={ClipboardCheck} tint="blue" trend="flat"/>
-          <Metric title="Customers" value={dashboardLoading ? '…' : String(dashboardCustomers.length)} change="Live API" detail="garage customers" icon={Users} tint="green" trend="flat"/>
-          <Metric title="Inventory items" value={dashboardLoading ? '…' : String(dashboardInventory.length)} change="Live API" detail="stock records" icon={Package} tint="amber" trend="flat"/>
+          <Metric title="Job cards" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.totalJobCards) : '—'} change="Today" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
+          <Metric title="Active job cards" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.activeJobCards) : '—'} change="Live API" detail="open, in progress & ready" icon={ClipboardCheck} tint="blue" trend="flat"/>
+          <Metric title="Today's bookings" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.todaysBookings) : '—'} change="Live API" detail={dashboardSummary ? dashboardSummary.pendingBookingRequests + ' requests pending' : 'Summary unavailable'} icon={Users} tint="green" trend="flat"/>
+          <Metric title="Outstanding payments" value={dashboardLoading ? '…' : dashboardSummary ? formatINR(dashboardSummary.outstandingPayments) : '—'} change="Live API" detail={dashboardSummary ? dashboardSummary.pendingInvoices + ' pending invoices' : 'Summary unavailable'} icon={Wallet} tint="amber" trend="flat"/>
         </section>
         <section className="dashboard-grid">
           <div className="panel bookings-panel">
@@ -178,28 +175,30 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             {dashboardLoading ? <div className="empty-state">Loading job cards from backend…</div> : dashboardJobs.length === 0 ? <div className="empty-state">No job cards returned by the backend.</div> :
               <div className="job-list">{dashboardJobs.slice(0,6).map(job => <div className="job-item" key={job.id}>
                 <div className="job-icon blue"><CarFront size={18}/></div>
-                <div className="job-main"><div className="job-title"><b>Job card {job.id.slice(0,8)}</b><span>{job.status.replaceAll('_',' ')}</span></div><small>{job.reportedIssue || job.diagnosis || 'No job notes'}</small></div>
+                <div className="job-main"><div className="job-title"><b>{job.vehicleRegistration || 'Vehicle not available'}</b><span>{job.status.replaceAll('_',' ')}</span></div><small>{job.customerName || 'Customer'} · {new Date(job.createdAt).toLocaleDateString('en-IN')}</small></div>
               </div>)}</div>}
           </div>
           <div className="panel tasks-panel">
-            <div className="panel-header"><div><h2>Inventory watch</h2><p>Stock levels from backend</p></div><span className="attention-count">{dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).length}</span></div>
+            <div className="panel-header"><div><h2>Inventory watch</h2><p>Stock levels from backend</p></div><span className="attention-count">{dashboardSummary ? dashboardSummary.lowStockInventory : dashboardInventory.length}</span></div>
             {dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).slice(0,5).map(item => <Attention key={item.id} icon={Package} title={item.name} detail={item.quantityOnHand + ' units remaining · reorder at ' + item.reorderLevel} action="View stock" onClick={() => setActive('Inventory')}/>)}
-            {!dashboardLoading && dashboardInventory.every(item => item.quantityOnHand > item.reorderLevel) && <div className="empty-state">No low-stock items reported by the backend.</div>}
+            {!dashboardLoading && dashboardInventory.length === 0 && <div className="empty-state">No low-stock items reported by the backend.</div>}
           </div>
         </section>
         <section className="panel dashboard-readiness" style={{padding:20,marginTop:20}}>
-          <div className="panel-header"><div><h2>More operational visibility</h2><p>Open the workflows that are available today. Portfolio-level summaries will use dedicated backend read APIs when they land.</p></div></div>
+          <div className="panel-header"><div><h2>More operational visibility</h2><p>Live operational signals from the garage dashboard API. Some sections may be unavailable when your role lacks reporting access.</p></div></div>
           <div className="module-shortcuts">
-            <button className="shortcut-card" onClick={() => setActive('Bookings')}><span>Booking desk</span><small>Create a front-desk booking or retrieve an existing booking by reference. The garage-wide schedule is awaiting its collection API.</small><ArrowRight size={17}/></button>
+            <button className="shortcut-card" onClick={() => setActive('Bookings')}><span>Booking desk</span><small>Create a front-desk booking or retrieve an existing booking by reference. Review the garage-wide booking queue and manage appointment status.</small><ArrowRight size={17}/></button>
             <button className="shortcut-card" onClick={() => setActive('Invoices')}><span>Invoices & payments</span><small>Create and manage an invoice from a job card, issue it and record an offline payment against that invoice.</small><ArrowRight size={17}/></button>
           </div>
         </section>
-        </> : (['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace section={active} garageId={garageId} /> : <ModuleWorkspace section={active} search={search} garageId={garageId} createSignal={createSignal} />)}
+        </> : (['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace key={garageId ?? 'no-garage'} section={active} garageId={garageId} /> : <ModuleWorkspace key={garageId ?? 'no-garage'} section={active} search={search} garageId={garageId} createSignal={createSignal} />)}
         <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> {dashboardError ? 'Some live data needs attention' : dashboardLoading ? 'Syncing live data' : garage && !garageError ? 'Live backend connected' : 'Connecting to backend'}</span><span>{dashboardLoading ? 'Syncing backend data…' : 'Live API workspace'}</span></footer>
       </div>
     </main>
   </div>
 }
+
+function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100) }
 
 function Metric({title, value, change, detail, icon: Icon, tint, trend}: {title:string; value:string; change:string; detail:string; icon:typeof Gauge; tint:string; trend:string}) {
   return <div className="metric-card"><div className="metric-top"><span>{title}</span><div className={`metric-icon ${tint}`}><Icon size={18}/></div></div><div className="metric-value">{value}</div><div className="metric-foot">{trend === 'up' ? <ArrowUpRight size={15}/> : <Activity size={14}/>}<b className={trend === 'up' ? 'positive' : 'neutral'}>{change}</b><span>{detail}</span></div></div>
