@@ -151,7 +151,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       }
       const statuses: JobCard['status'][] = ['OPEN', 'IN_PROGRESS', 'READY_FOR_DELIVERY', 'CLOSED', 'CANCELLED']
       const page = await garageApi.jobCards(garageId, statuses, 0, 50)
-      setNextJobCardPage(1); setJobCardsHaveMore(page.hasNext)
+      setNextJobCardPage(1); setJobCardsHaveMore(page.hasNext ?? !page.last)
       return page.content.map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
     }
     load().then(rows => { if (!cancelled) setLiveRecords(rows) })
