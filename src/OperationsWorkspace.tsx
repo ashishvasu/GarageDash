@@ -36,6 +36,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [personId, setPersonId] = useState('')
   const [otpPurpose, setOtpPurpose] = useState<'PICKUP'|'DELIVERY'|'CUSTOMER_REGISTRATION'>('PICKUP')
   const [otp, setOtp] = useState('')
+  const [otpVerified, setOtpVerified] = useState(false)
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState<string | null>(null)
   const [proofType, setProofType] = useState<'PICKUP'|'DELIVERY'>('PICKUP')
   const [odometer, setOdometer] = useState('')
   const [fuelLevel, setFuelLevel] = useState('')
@@ -51,10 +53,10 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [servicePrice, setServicePrice] = useState('0')
   const [serviceActive, setServiceActive] = useState(true)
   const [serviceRows, setServiceRows] = useState<any[]>([])
-  const [capacity, setCapacity] = useState('1')
+  const [capacity, setCapacity] = useState('')
   const [workingDay, setWorkingDay] = useState('MONDAY')
-  const [openTime, setOpenTime] = useState('09:00')
-  const [closeTime, setCloseTime] = useState('18:00')
+  const [openTime, setOpenTime] = useState('')
+  const [closeTime, setCloseTime] = useState('')
   const [dayClosed, setDayClosed] = useState(false)
   const [closureDate, setClosureDate] = useState('')
   const [closureReason, setClosureReason] = useState('')
@@ -70,11 +72,17 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const run = async (label: string, operation: () => Promise<unknown>) => {
     if (!garageId) { setError('No active garage membership is available.'); return }
     setBusy(true); setError(''); setMessage('')
-    try { const value = await operation(); setResult(value ?? { success: true }); if (value && typeof value === 'object' && !Array.isArray(value) && 'id' in value && typeof (value as {id?:unknown}).id === 'string') setResourceId((value as {id:string}).id); setMessage(label + ' completed successfully.') }
-    catch (e) { setError(e instanceof Error ? e.message : 'The backend request failed.') }
+    try { const value = await operation(); setResult(value ?? { success: true }); if (value && typeof value === 'object' && !Array.isArray(value) && 'id' in value && typeof (value as {id?:unknown}).id === 'string') setResourceId((value as {id:string}).id); setMessage(label + ' completed successfully.'); return true }
+    catch (e) { setError(e instanceof Error ? e.message : 'The backend request failed.'); return false }
     finally { setBusy(false) }
   }
   const submit = (fn: () => Promise<unknown>, label: string) => (event: FormEvent) => { event.preventDefault(); void run(label, fn) }
+  const recordPayment = async () => {
+    const key = paymentIdempotencyKey ?? crypto.randomUUID()
+    setPaymentIdempotencyKey(key)
+    const succeeded = await run('Payment recording', () => garageApi.recordInvoicePayment(garageId!, resourceId, key, { amount: Number(paymentAmount), method: paymentMethod, reference: paymentReference || undefined }))
+    if (succeeded) setPaymentIdempotencyKey(null)
+  }
   const json = (value: unknown) => <pre className="workflow-json">{JSON.stringify(value, null, 2)}</pre>
   const field = (label: string, value: string, set: (v: string) => void, type = 'text') => <label className="module-field">{label}<input type={type} value={value} onChange={e => set(e.target.value)} /></label>
   const select = <T extends string,>(label: string, value: T, set: (v: T) => void, values: readonly T[]) => <label className="module-field">{label}<select value={value} onChange={e => set(e.target.value as T)}>{values.map(v => <option key={v} value={v}>{v.replaceAll('_',' ')}</option>)}</select></label>
@@ -129,8 +137,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     {field('Job card ID',jobCardId,setJobCardId)}{field('Invoice ID',resourceId,setResourceId)}{field('Invoice notes',notes,setNotes)}
     <div className="workflow-actions">{button('Create invoice',()=>garageApi.createInvoice(garageId!,jobCardId,notes),!jobCardId)}{button('Load invoice',()=>garageApi.invoice(garageId!,resourceId),!resourceId)}{button('Issue invoice',()=>garageApi.issueInvoice(garageId!,resourceId),!resourceId)}{button('Cancel invoice',()=>garageApi.cancelInvoice(garageId!,resourceId),!resourceId)}{button('Load invoice payments',()=>garageApi.invoicePayments(garageId!,resourceId),!resourceId)}</div>
     <div className="workflow-grid">{field('Payment amount (paise)',paymentAmount,setPaymentAmount,'number')}{select('Payment method',paymentMethod,setPaymentMethod,['CASH','UPI','CARD','BANK_TRANSFER'])}{field('Payment reference',paymentReference,setPaymentReference)}</div>
-    {button('Record payment',()=>garageApi.recordInvoicePayment(garageId!,resourceId,crypto.randomUUID(),{amount:Number(paymentAmount),method:paymentMethod,reference:paymentReference || undefined}),!resourceId || Number(paymentAmount) <= 0)}
-    <p className="workflow-hint">Payment writes use a fresh Idempotency-Key for each deliberate submission. Amounts are entered in paise to match the backend contract.</p>
+    {button('Record payment',recordPayment,!resourceId || Number(paymentAmount) <= 0)}
+    <p className="workflow-hint">The same idempotency key is reused if you retry after a network error. A new key is created only after a successful payment or when starting a new payment.</p>
   </section>
   else if (section === 'Pickup & Drop') panel = <>
     <section className="panel workflow-panel"><h2>Vehicle transfer</h2><p>Create and manage transfers from a job card. There is no garage-wide transfer list endpoint; use the job-card lookup.</p>
@@ -140,9 +148,10 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       <div className="workflow-actions">{button('Transition transfer',()=>garageApi.transitionVehicleTransfer(garageId!,resourceId,{status:transferStatus,driverId:personId || undefined,odometer:odometer ? Number(odometer) : undefined,fuelLevel:fuelLevel || undefined,conditionNotes:notes || undefined}),!resourceId)}{button('Assign pickup role',()=>garageApi.assignTransfer(garageId!,resourceId,personId,'PICKUP'),!resourceId || !personId)}{button('Assign delivery role',()=>garageApi.assignTransfer(garageId!,resourceId,personId,'DELIVERY'),!resourceId || !personId)}{button('Start tracking',()=>garageApi.startTransferTracking(garageId!,resourceId,personId),!resourceId || !personId)}{button('Stop tracking',()=>garageApi.stopTransferTracking(garageId!,resourceId,personId),!resourceId || !personId)}</div>
     </section>
     <section className="panel workflow-panel"><h2>OTP and proof of transfer</h2>{field('Transfer ID',resourceId,setResourceId)}{select('OTP purpose',otpPurpose,setOtpPurpose,['PICKUP','DELIVERY','CUSTOMER_REGISTRATION'])}
-      <div className="workflow-actions">{button('Request OTP',()=>garageApi.requestTransferOtp(garageId!,resourceId,otpPurpose),!resourceId)}{field('OTP',otp,setOtp)}{button('Verify OTP',()=>garageApi.verifyTransferOtp(garageId!,resourceId,otpPurpose,otp),!resourceId || !otp)}</div>
+      <div className="workflow-actions">{button('Request OTP',()=>garageApi.requestTransferOtp(garageId!,resourceId,otpPurpose),!resourceId)}{field('OTP',otp,setOtp)}{button('Verify OTP',async()=>{await garageApi.verifyTransferOtp(garageId!,resourceId,otpPurpose,otp);setOtpVerified(true);return {verified:true}} ,!resourceId || !otp)}</div>
       {select('Proof type',proofType,setProofType,['PICKUP','DELIVERY'])}<div className="workflow-grid">{field('Odometer',odometer,setOdometer,'number')}{field('Fuel level',fuelLevel,setFuelLevel)}{field('Evidence URL',evidenceUrl,setEvidenceUrl)}</div>{field('Condition notes',notes,setNotes)}
-      {button('Record proof (requires verified OTP)',()=>garageApi.recordTransferProof(garageId!,resourceId,{type:proofType,odometer:odometer ? Number(odometer) : undefined,fuelLevel:fuelLevel || undefined,conditionNotes:notes || undefined,evidenceUrl:evidenceUrl || undefined}),!resourceId)}
+      {button('Record proof',()=>garageApi.recordTransferProof(garageId!,resourceId,{type:proofType,odometer:odometer ? Number(odometer) : undefined,fuelLevel:fuelLevel || undefined,conditionNotes:notes || undefined,evidenceUrl:evidenceUrl || undefined}),!resourceId || !otpVerified)}
+      {!otpVerified && <p className="workflow-hint">Verify the transfer OTP before recording pickup or delivery proof.</p>}
       <section className="workflow-panel"><h3>Live location and public tracking</h3>{field('Tracking token',trackingToken,setTrackingToken)}<div className="workflow-grid">{field('Latitude',trackingLatitude,setTrackingLatitude,'number')}{field('Longitude',trackingLongitude,setTrackingLongitude,'number')}{field('Accuracy (meters)',trackingAccuracy,setTrackingAccuracy,'number')}</div><div className="workflow-actions">{button('Submit driver location',()=>garageApi.updateTransferLocation(resourceId,personId,trackingToken,{latitude:Number(trackingLatitude),longitude:Number(trackingLongitude),accuracyMeters:trackingAccuracy ? Number(trackingAccuracy) : undefined,recordedAt:new Date().toISOString()}),!resourceId || !personId || !trackingToken || !trackingLatitude || !trackingLongitude)}{button('View public tracking',()=>garageApi.publicTransferTracking(trackingToken),!trackingToken)}</div></section>
     </section>
     <section className="panel workflow-panel"><h2>Pickup & Drop pricing</h2><p>Configure the fee model used by transfer requests.</p>
@@ -156,8 +165,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       <div className="workflow-actions">{button('Save service',async()=>{const saved=await garageApi.saveGarageService(garageId!,serviceType,{category:serviceCategory,displayName:serviceName,durationMinutes:Number(serviceDuration),basePrice:Number(servicePrice),active:serviceActive});setServiceRows(await garageApi.garageServices(garageId!,false));return saved})}{button('Refresh services',async()=>{const rows=await garageApi.garageServices(garageId!,false);setServiceRows(rows);return rows})}{button('Set service active',async()=>{const saved=await garageApi.setGarageServiceActive(garageId!,serviceType,serviceActive);setServiceRows(await garageApi.garageServices(garageId!,false));return saved})}</div>
       {serviceRows.map((row:any)=><div className="workflow-row" key={row.id}><b>{row.displayName}</b><span>{row.serviceType} · {row.durationMinutes} min · {row.active?'Active':'Inactive'}</span><button type="button" onClick={()=>{setServiceType(row.serviceType);setServiceCategory(row.category);setServiceName(row.displayName);setServiceDuration(String(row.durationMinutes));setServicePrice(String(row.basePrice));setServiceActive(row.active)}}>Edit</button></div>)}
     </section>
-    <section className="panel workflow-panel"><h2>Capacity and working hours</h2>{field('Service bays',capacity,setCapacity,'number')}{button('Save capacity',()=>garageApi.setGarageCapacity(garageId!,Number(capacity)))}
-      <div className="workflow-grid">{select('Day',workingDay,setWorkingDay,['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'])}{field('Opens',openTime,setOpenTime,'time')}{field('Closes',closeTime,setCloseTime,'time')}<label className="module-field">Closed<input type="checkbox" checked={dayClosed} onChange={e=>setDayClosed(e.target.checked)}/></label></div>{button('Save working hours',()=>garageApi.setWorkingHours(garageId!,workingDay,{openTime:dayClosed?undefined:openTime,closeTime:dayClosed?undefined:closeTime,closed:dayClosed}))}
+    <section className="panel workflow-panel"><h2>Capacity and working hours</h2><p className="workflow-hint">The current backend exposes write endpoints but no read endpoints for capacity or working hours. Existing values are intentionally not guessed. Enter the exact values you want to save.</p>{field('Service bays',capacity,setCapacity,'number')}{button('Save capacity',()=>garageApi.setGarageCapacity(garageId!,Number(capacity)),!capacity || Number(capacity) < 1)}
+      <div className="workflow-grid">{select('Day',workingDay,setWorkingDay,['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'])}{field('Opens',openTime,setOpenTime,'time')}{field('Closes',closeTime,setCloseTime,'time')}<label className="module-field">Closed<input type="checkbox" checked={dayClosed} onChange={e=>setDayClosed(e.target.checked)}/></label></div>{button('Save working hours',()=>garageApi.setWorkingHours(garageId!,workingDay,{openTime:dayClosed?undefined:openTime,closeTime:dayClosed?undefined:closeTime,closed:dayClosed}),!dayClosed && (!openTime || !closeTime || openTime >= closeTime))}
     </section>
     <section className="panel workflow-panel"><h2>Closures and capabilities</h2>{field('Closure date',closureDate,setClosureDate,'date')}{field('Reason',closureReason,setClosureReason)}{button('Add closure',()=>garageApi.addGarageClosure(garageId!,{closureDate,reason:closureReason || undefined}),!closureDate)}
       {capabilities.map((cap:any)=><label className="workflow-row" key={cap.key}><span><b>{cap.name}</b><small>{cap.description}</small></span><input type="checkbox" checked={cap.enabled} onChange={e=>setCapabilities(rows=>rows.map(r=>r.key===cap.key?{...r,enabled:e.target.checked}:r))}/></label>)}
@@ -165,7 +174,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     </section>
   </>
   else if (section === 'Reports') panel = <section className="panel workflow-panel"><h2>Reporting API unavailable</h2><p>The backend branch currently has no garage-level reporting, revenue-summary or dashboard analytics endpoint. GarageDash intentionally does not calculate financial totals from incomplete client-side data.</p></section>
-  else if (section === 'Bookings') panel = <section className="panel workflow-panel"><h2>Booking lookup</h2><p>The backend supports booking lookup, reschedule and status changes, but no garage-wide bookings collection endpoint.</p>{field('Booking ID',resourceId,setResourceId)}<div className="workflow-actions">{button('Load booking',()=>garageApi.booking(garageId!,resourceId),!resourceId)}{button('Confirm booking',()=>garageApi.updateBookingStatus(garageId!,resourceId,'CONFIRMED'),!resourceId)}{button('Cancel booking',()=>garageApi.updateBookingStatus(garageId!,resourceId,'CANCELLED'),!resourceId)}{button('Mark completed',()=>garageApi.updateBookingStatus(garageId!,resourceId,'COMPLETED'),!resourceId)}</div>{field('New start time',transferSchedule,setTransferSchedule,'datetime-local')}{button('Reschedule booking',()=>garageApi.rescheduleBooking(garageId!,resourceId,transferSchedule),!resourceId || !transferSchedule)}</section>
+  else if (section === 'Bookings') panel = <section className="panel workflow-panel"><h2>Booking lookup</h2><p>Search a booking by its reference. The booking queue is available in the Bookings workspace.</p>{field('Booking ID',resourceId,setResourceId)}<div className="workflow-actions">{button('Load booking',()=>garageApi.booking(garageId!,resourceId),!resourceId)}{button('Confirm booking',()=>garageApi.updateBookingStatus(garageId!,resourceId,'CONFIRMED'),!resourceId)}{button('Cancel booking',()=>garageApi.updateBookingStatus(garageId!,resourceId,'CANCELLED'),!resourceId)}{button('Mark completed',()=>garageApi.updateBookingStatus(garageId!,resourceId,'COMPLETED'),!resourceId)}</div>{field('New start time',transferSchedule,setTransferSchedule,'datetime-local')}{button('Reschedule booking',()=>garageApi.rescheduleBooking(garageId!,resourceId,transferSchedule),!resourceId || !transferSchedule)}</section>
 
   return <div className="workspace">
     <div className="workspace-heading"><div><h2>{heading}</h2><p>{subheading}</p></div></div>
