@@ -110,7 +110,7 @@ export async function logout() {
 export type Garage = { id: string; name: string; phone?: string; email?: string; addressLine1?: string; addressLine2?: string; city?: string; state?: string; pincode?: string; active: boolean }
 export type Capability = { key: string; name: string; description?: string; enabled: boolean }
 export type JobCard = { id: string; garageId: string; bookingId?: string; customerId: string; vehicleId: string; status: 'OPEN'|'IN_PROGRESS'|'READY_FOR_DELIVERY'|'CLOSED'|'CANCELLED'; odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string; createdAt: string; updatedAt: string }
-export type Page<T> = { content: T[]; page: number; size: number; totalElements: number; totalPages: number; hasNext: boolean }
+export type Page<T> = { content: T[]; page?: number; number?: number; size: number; totalElements: number; totalPages: number; hasNext?: boolean; last?: boolean; first?: boolean }
 export type DashboardSummary = { totalJobCards: number; activeJobCards: number; todaysBookings: number; upcomingBookings: number; pendingBookingRequests: number; totalCustomers: number; totalVehiclesServiced: number; revenueCollected: number; outstandingPayments: number; pendingInvoices: number; lowStockInventory: number; asOfDate: string }
 export type DashboardJobCard = { id: string; customerName: string; vehicleRegistration: string; status: string; createdAt: string }
 export type DashboardBooking = { id: string; customerName: string; vehicleRegistration: string; serviceType: string; startTime: string; status: string }
