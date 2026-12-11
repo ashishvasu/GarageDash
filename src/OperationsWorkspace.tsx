@@ -172,24 +172,37 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   useEffect(() => {
     if (!garageId || !['Invoices','Payments','Work Orders'].includes(section)) return
     let cancelled = false
-    setListLoading(true); setListError('')
-    const statuses: JobCard['status'][] = ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED']
-    Promise.allSettled([
-      garageApi.jobCards(garageId, statuses, jobCardPage, 20, jobCardCustomerFilter.trim() || undefined, jobCardVehicleFilter.trim() || undefined),
-      section === 'Work Orders' ? garageApi.workOrders(garageId, undefined, operationalPage, 20) : garageApi.invoices(garageId, undefined, operationalPage, 20),
-    ]).then(([jobs, resources]) => {
+    setListLoading(true)
+    setListError('')
+    const load = section === 'Work Orders'
+      ? garageApi.workOrders(garageId, undefined, operationalPage, 20)
+      : garageApi.invoices(garageId, undefined, operationalPage, 20)
+    load.then(page => {
       if (cancelled) return
-      if (jobs.status === 'fulfilled') { setJobCardOptions(jobs.value.content); setJobCardTotalPages(jobs.value.totalPages) }
-      else setListError('Job card options could not be loaded. Check your job-card permissions.')
-      if (resources.status === 'fulfilled') {
-        const pageResult = resources.value as {content:WorkOrder[] | Invoice[]; totalPages?:number; last?:boolean}
-        setOperationalTotalPages(pageResult.totalPages ?? (pageResult.last ? operationalPage + 1 : operationalPage + 1))
-        if (section === 'Work Orders') setWorkOrderRows(pageResult.content as WorkOrder[])
-        else setInvoiceRows(pageResult.content as Invoice[])
-      } else setListError('The ' + section.toLowerCase() + ' list could not be loaded. Check your permissions and billing capability.')
+      setOperationalTotalPages(page.totalPages)
+      if (section === 'Work Orders') setWorkOrderRows(page.content as WorkOrder[])
+      else setInvoiceRows(page.content as Invoice[])
+    }).catch(error => {
+      if (!cancelled) setListError(error instanceof Error ? error.message : 'The operational list could not be loaded.')
     }).finally(() => { if (!cancelled) setListLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section, operationalPage, jobCardPage, jobCardCustomerFilter, jobCardVehicleFilter])
+  }, [garageId, section, operationalPage])
+
+  useEffect(() => {
+    if (!garageId || !['Invoices','Work Orders'].includes(section)) return
+    let cancelled = false
+    const statuses: JobCard['status'][] = ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED']
+    garageApi.jobCards(garageId, statuses, jobCardPage, 20, jobCardCustomerFilter.trim() || undefined, jobCardVehicleFilter.trim() || undefined)
+      .then(page => {
+        if (cancelled) return
+        setJobCardOptions(page.content)
+        setJobCardTotalPages(page.totalPages)
+      })
+      .catch(error => {
+        if (!cancelled) setListError(error instanceof Error ? error.message : 'Job card options could not be loaded.')
+      })
+    return () => { cancelled = true }
+  }, [garageId, section, jobCardPage, jobCardCustomerFilter, jobCardVehicleFilter])
 
   const loadJobContext = async (jobId: string, selectedGarageId: string) => {
     const job = await garageApi.jobCard(selectedGarageId, jobId)
