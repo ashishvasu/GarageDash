@@ -84,6 +84,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [mobileOpen, setMobileOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [showQuick, setShowQuick] = useState(false)
+  const [createSignal, setCreateSignal] = useState(0)
   const [period, setPeriod] = useState('This week')
   const todayLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toUpperCase()
 
@@ -157,7 +158,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             <div className="quick-wrap">
               <button className="button button-primary" onClick={() => setShowQuick(!showQuick)}><Plus size={17}/> Quick action <ChevronDown size={14}/></button>
               {showQuick && <div className="quick-menu">
-                {['Create booking', 'New job card', 'Add customer'].map(label => <button key={label} onClick={() => { setActive(label === 'Create booking' ? 'Bookings' : label === 'New job card' ? 'Job Cards' : 'Customers'); setShowQuick(false) }}>{label}<ArrowRight size={14}/></button>)}
+                {['Create booking', 'New job card', 'Add customer'].map(label => <button key={label} onClick={() => { setActive(label === 'Create booking' ? 'Bookings' : label === 'New job card' ? 'Job Cards' : 'Customers'); setCreateSignal(value => value + 1); setShowQuick(false) }}>{label}<ArrowRight size={14}/></button>)}
               </div>}
             </div>
           </div>
@@ -186,15 +187,15 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             {!dashboardLoading && dashboardInventory.every(item => item.quantityOnHand > item.reorderLevel) && <div className="empty-state">No low-stock items reported by the backend.</div>}
           </div>
         </section>
-        <section className="panel" style={{padding:20,marginTop:20}}>
-          <div className="panel-header"><div><h2>Not connected to backend yet</h2><p>These figures are intentionally not shown until real APIs are available.</p></div></div>
+        <section className="panel dashboard-readiness" style={{padding:20,marginTop:20}}>
+          <div className="panel-header"><div><h2>More operational visibility</h2><p>Open the workflows that are available today. Portfolio-level summaries will use dedicated backend read APIs when they land.</p></div></div>
           <div className="module-shortcuts">
-            <div className="shortcut-card"><span>Bookings</span><small>No garage bookings-list API is currently available in the verified backend contract.</small></div>
-            <div className="shortcut-card"><span>Revenue & payments</span><small>No verified garage-level collections or revenue-summary API is connected yet.</small></div>
+            <button className="shortcut-card" onClick={() => setActive('Bookings')}><span>Booking desk</span><small>Create a front-desk booking or retrieve an existing booking by reference. The garage-wide schedule is awaiting its collection API.</small><ArrowRight size={17}/></button>
+            <button className="shortcut-card" onClick={() => setActive('Invoices')}><span>Invoices & payments</span><small>Create and manage an invoice from a job card, issue it and record an offline payment against that invoice.</small><ArrowRight size={17}/></button>
           </div>
         </section>
-        </> : (['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace section={active} garageId={garageId} /> : <ModuleWorkspace section={active} search={search} garageId={garageId} />)}
-        <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> All systems operational</span><span>{dashboardLoading ? "Syncing backend data…" : "Live API workspace"}</span></footer>
+        </> : (['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace section={active} garageId={garageId} /> : <ModuleWorkspace section={active} search={search} garageId={garageId} createSignal={createSignal} />)}
+        <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> {dashboardError ? 'Some live data needs attention' : dashboardLoading ? 'Syncing live data' : garage && !garageError ? 'Live backend connected' : 'Connecting to backend'}</span><span>{dashboardLoading ? 'Syncing backend data…' : 'Live API workspace'}</span></footer>
       </div>
     </main>
   </div>
