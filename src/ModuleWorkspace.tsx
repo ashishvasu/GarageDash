@@ -104,6 +104,15 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff', 'Bookings']
 
   useEffect(() => {
+    if (!selected && !creating) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setSelected(null); setCreating(false) }
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [selected, creating])
+
+  useEffect(() => {
     if (!createSignal || !['Bookings', 'Job Cards', 'Customers'].includes(section)) return
     setMutationError(''); setMutationMessage(''); setCreating(true)
   }, [createSignal, section])
@@ -474,6 +483,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     if (!garageId || !selected?.resourceId) return
     setSaving(true); setMutationError(''); setMutationMessage('')
     try {
+      if (!window.confirm('Deactivate this staff membership? They will lose access to this garage.')) return
       await garageApi.deactivateStaff(garageId, selected.resourceId)
       setLiveRecords(current => (current ?? []).map(row => row.id === selected.id ? { ...row, status: 'INACTIVE' } : row))
       setSelected(current => current ? { ...current, status: 'INACTIVE' } : current)
@@ -486,6 +496,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     if (!garageId || !selected) return
     setSaving(true); setMutationError(''); setMutationMessage('')
     try {
+      if (!window.confirm('Remove this customer from the garage? Their global customer profile will remain.')) return
       await garageApi.removeCustomer(garageId, selected.id)
       setLiveRecords(current => (current ?? []).filter(row => row.id !== selected.id))
       setSelected(null); setMutationMessage('Customer association removed from this garage.')
@@ -595,8 +606,8 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records on loaded pages' : 'records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'No backend endpoint connected'}</span></div>
       </div>
     )}
-    {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
-      <div className="module-drawer-head"><div><small>{creating ? 'NEW RECORD' : 'RECORD DETAILS'}</small><h2>{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
+    {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" role="dialog" aria-modal="true" aria-labelledby="module-drawer-title" onClick={event => event.stopPropagation()}>
+      <div className="module-drawer-head"><div><small>{creating ? 'NEW RECORD' : 'RECORD DETAILS'}</small><h2 id="module-drawer-title">{creating ? 'New ' + section.replace(/s$/,'').toLowerCase() : selected?.id}</h2></div><button className="module-close" onClick={() => {setSelected(null);setCreating(false)}} aria-label="Close"><X size={19}/></button></div>
       {creating && section === 'Vehicles' ? <form onSubmit={submitVehicle}>
         <p className="module-drawer-copy">Register a vehicle under an existing garage customer.</p>
         <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
