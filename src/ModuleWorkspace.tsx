@@ -98,7 +98,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
 
   useEffect(() => {
-    if (!createSignal || section !== 'Bookings') return
+    if (!createSignal || !['Bookings', 'Job Cards', 'Customers'].includes(section)) return
     setMutationError(''); setMutationMessage(''); setCreating(true)
   }, [createSignal, section])
 
@@ -211,7 +211,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
 
   async function lookupBooking() {
     if (!garageId || !bookingLookupId.trim()) return
-    setSaving(true); setMutationError(''); setMutationMessage('')
+    setSaving(true); setMutationError(''); setMutationMessage(''); setBookingRecord(null); setBookingCustomer(null); setBookingVehicle(null); setBookingCreatedJobCardId('')
     try {
       const booking = await garageApi.booking(garageId, bookingLookupId.trim())
       setBookingRecord(booking); setBookingCreatedJobCardId('')
@@ -518,10 +518,10 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
           {bookingRecord.status === 'CONFIRMED' && <button className="button button-primary" disabled={saving || !!bookingCreatedJobCardId} onClick={() => void createJobCardForBooking()}>Create job card from booking</button>}
           {['CONFIRMED','RESCHEDULED'].includes(bookingRecord.status) && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('COMPLETED')}>Mark completed</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('NO_SHOW')}>Mark no-show</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
         </div>
-          <form onSubmit={event=>{event.preventDefault();if(garageId && bookingRescheduleTime){setSaving(true);garageApi.rescheduleBooking(garageId,bookingRecord.id,bookingRescheduleTime).then(setBookingRecord).then(()=>setMutationMessage('Booking rescheduled.')).catch(e=>setMutationError(e instanceof Error?e.message:'Unable to reschedule booking')).finally(()=>setSaving(false))}}}>
+          {['REQUESTED','CONFIRMED','RESCHEDULED'].includes(bookingRecord.status) && <form onSubmit={event=>{event.preventDefault();if(garageId && bookingRescheduleTime){setSaving(true);garageApi.rescheduleBooking(garageId,bookingRecord.id,bookingRescheduleTime).then(updated=>{setBookingRecord(updated);setBookingRescheduleTime('');setMutationMessage('Booking rescheduled.')}).catch(e=>setMutationError(e instanceof Error?e.message:'Unable to reschedule booking')).finally(()=>setSaving(false))}}}>
             <label className="module-field">New appointment time<input type="datetime-local" value={bookingRescheduleTime} onChange={e=>setBookingRescheduleTime(e.target.value)} required/></label>
             <button className="button button-secondary" type="submit" disabled={saving || !bookingRescheduleTime}>Reschedule booking</button>
-          </form>{bookingCreatedJobCardId && <div className="module-demo-note">Job card created: {bookingCreatedJobCardId}</div>}</div>}
+          </form>}{bookingCreatedJobCardId && <div className="module-demo-note">Job card created: {bookingCreatedJobCardId}</div>}</div>}
         {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
         {mutationMessage && <div className="module-demo-note">{mutationMessage}</div>}
       </div>
