@@ -114,7 +114,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setResourceId(''); setItemId(''); setServiceId(''); setJobCardId(''); setNotes('')
     setSelectedInvoice(null); setSelectedWorkOrder(null); setSelectedJobContext(null)
     setInvoicePaymentsRows([]); setPaymentAmount(''); setPaymentReference('')
-    setPaymentIdempotencyKey(null); setPaymentOutcomeUnknown(false); setWorkItemDrafts({})
+    setPaymentIdempotencyKey(null); setPaymentOutcomeUnknown(false); setWorkItemDrafts({}); setRegisterStatus('ALL'); setOperationalPage(0)
     setError(''); setMessage('')
   }, [section])
 
