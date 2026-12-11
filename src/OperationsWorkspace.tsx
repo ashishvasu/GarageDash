@@ -75,6 +75,10 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [reportSummary, setReportSummary] = useState<DashboardSummary | null>(null)
   const [reportRevenue, setReportRevenue] = useState<DashboardRevenue | null>(null)
   const [jobCardOptions, setJobCardOptions] = useState<JobCard[]>([])
+  const [jobCardPage, setJobCardPage] = useState(0)
+  const [jobCardTotalPages, setJobCardTotalPages] = useState(0)
+  const [jobCardCustomerFilter, setJobCardCustomerFilter] = useState('')
+  const [jobCardVehicleFilter, setJobCardVehicleFilter] = useState('')
   const [invoiceRows, setInvoiceRows] = useState<Invoice[]>([])
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [invoicePaymentsRows, setInvoicePaymentsRows] = useState<InvoicePayment[]>([])
@@ -126,6 +130,10 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setListError('')
     setOperationalPage(0)
     setOperationalTotalPages(0)
+    setJobCardPage(0)
+    setJobCardTotalPages(0)
+    setJobCardCustomerFilter('')
+    setJobCardVehicleFilter('')
   }, [garageId])
 
   useEffect(() => {
@@ -164,11 +172,11 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setListLoading(true); setListError('')
     const statuses: JobCard['status'][] = ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED']
     Promise.allSettled([
-      garageApi.jobCards(garageId, statuses, 0, 100),
+      garageApi.jobCards(garageId, statuses, jobCardPage, 20, jobCardCustomerFilter.trim() || undefined, jobCardVehicleFilter.trim() || undefined),
       section === 'Work Orders' ? garageApi.workOrders(garageId, undefined, operationalPage, 20) : garageApi.invoices(garageId, undefined, operationalPage, 20),
     ]).then(([jobs, resources]) => {
       if (cancelled) return
-      if (jobs.status === 'fulfilled') setJobCardOptions(jobs.value.content)
+      if (jobs.status === 'fulfilled') { setJobCardOptions(jobs.value.content); setJobCardTotalPages(jobs.value.totalPages) }
       else setListError('Job card options could not be loaded. Check your job-card permissions.')
       if (resources.status === 'fulfilled') {
         const pageResult = resources.value as {content:WorkOrder[] | Invoice[]; totalPages?:number; last?:boolean}
@@ -178,7 +186,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       } else setListError('The ' + section.toLowerCase() + ' list could not be loaded. Check your permissions and billing capability.')
     }).finally(() => { if (!cancelled) setListLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section, operationalPage])
+  }, [garageId, section, operationalPage, jobCardPage, jobCardCustomerFilter, jobCardVehicleFilter])
 
   const selectInvoice = async (invoice: Invoice) => {
     if (!garageId) return
@@ -232,6 +240,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     }
   }
 
+  const jobCardPagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || jobCardPage <= 0} onClick={() => setJobCardPage(page => Math.max(0, page - 1))}>Previous job cards</button><span>Page {jobCardPage + 1}{jobCardTotalPages > 0 ? ` of ${jobCardTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || jobCardTotalPages === 0 || jobCardPage + 1 >= jobCardTotalPages} onClick={() => setJobCardPage(page => page + 1)}>Next job cards</button></div>
   const pagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || operationalPage <= 0} onClick={() => setOperationalPage(page => Math.max(0, page - 1))}>Previous</button><span>Page {operationalPage + 1}{operationalTotalPages > 0 ? ` of ${operationalTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || operationalTotalPages === 0 || operationalPage + 1 >= operationalTotalPages} onClick={() => setOperationalPage(page => page + 1)}>Next</button></div>
 
   const titleMap: Record<string,string> = {
@@ -274,7 +283,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
         </button>)}</div>}{!listLoading && operationalTotalPages > 1 && pagination}
     </section>
     <section className="panel workflow-panel"><h2>Create work order</h2><p>Start from an existing job card. No IDs need to be copied from another screen.</p>
-      <label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue || 'Service work'}</option>)}</select></label>
+      <div className="workflow-grid"><label className="module-field">Filter by customer ID<input value={jobCardCustomerFilter} onChange={e=>{setJobCardCustomerFilter(e.target.value);setJobCardPage(0)}} placeholder="Customer UUID (optional)"/></label><label className="module-field">Filter by vehicle ID<input value={jobCardVehicleFilter} onChange={e=>{setJobCardVehicleFilter(e.target.value);setJobCardPage(0)}} placeholder="Vehicle UUID (optional)"/></label></div><label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue || 'Service work'}</option>)}</select></label>{jobCardTotalPages>1 && jobCardPagination}
       {button('Create work order',async()=>{const created=await garageApi.createWorkOrder(garageId!,jobCardId);setSelectedWorkOrder(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
     </section>
     {selectedWorkOrder && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Work order detail</h2><p>Job card {selectedWorkOrder.jobCardId.slice(0,8)} · Updated {new Date(selectedWorkOrder.updatedAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedWorkOrder.status.toLowerCase().replaceAll('_','-')}>{selectedWorkOrder.status.replaceAll('_',' ')}</span></div>
@@ -298,7 +307,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
         </button>)}</div>}{!listLoading && operationalTotalPages > 1 && pagination}
     </section>
     {section==='Invoices' && <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
-      <label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue||'Workshop service'}</option>)}</select></label>
+      <div className="workflow-grid"><label className="module-field">Filter by customer ID<input value={jobCardCustomerFilter} onChange={e=>{setJobCardCustomerFilter(e.target.value);setJobCardPage(0)}} placeholder="Customer UUID (optional)"/></label><label className="module-field">Filter by vehicle ID<input value={jobCardVehicleFilter} onChange={e=>{setJobCardVehicleFilter(e.target.value);setJobCardPage(0)}} placeholder="Vehicle UUID (optional)"/></label></div><label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue || 'Workshop service'}</option>)}</select></label>{jobCardTotalPages>1 && jobCardPagination}
       {field('Invoice notes',notes,setNotes)}
       {button('Create draft invoice',async()=>{const created=await garageApi.createInvoice(garageId!,jobCardId,notes);setSelectedInvoice(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
     </section>}
