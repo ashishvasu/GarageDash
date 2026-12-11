@@ -211,15 +211,16 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setError('')
     setMessage('')
     try {
-      const [fresh, payments, jobContext] = await Promise.all([
+      const [fresh, payments] = await Promise.all([
         garageApi.invoice(selectedGarageId, invoice.id),
         garageApi.invoicePayments(selectedGarageId, invoice.id),
-        loadJobContext(invoice.jobCardId, selectedGarageId),
       ])
       if (requestId !== invoiceRequestId.current || activeGarageId.current !== selectedGarageId) return
       setSelectedInvoice(fresh)
       setInvoicePaymentsRows(payments)
-      setSelectedJobContext(jobContext)
+      void loadJobContext(invoice.jobCardId, selectedGarageId).then(context => {
+        if (requestId === invoiceRequestId.current && activeGarageId.current === selectedGarageId) setSelectedJobContext(context)
+      }).catch(() => setSelectedJobContext(null))
     } catch (e) {
       if (requestId !== invoiceRequestId.current || activeGarageId.current !== selectedGarageId) return
       setError(e instanceof Error ? e.message : 'Unable to load invoice details.')
@@ -235,10 +236,12 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setResourceId(order.id)
     setError('')
     try {
-      const [detail, jobContext] = await Promise.all([garageApi.workOrder(selectedGarageId, order.id), loadJobContext(order.jobCardId, selectedGarageId)])
+      const detail = await garageApi.workOrder(selectedGarageId, order.id)
       if (requestId !== workOrderRequestId.current || activeGarageId.current !== selectedGarageId) return
       setSelectedWorkOrder(detail)
-      setSelectedJobContext(jobContext)
+      void loadJobContext(order.jobCardId, selectedGarageId).then(context => {
+        if (requestId === workOrderRequestId.current && activeGarageId.current === selectedGarageId) setSelectedJobContext(context)
+      }).catch(() => setSelectedJobContext(null))
     } catch (e) {
       if (requestId !== workOrderRequestId.current || activeGarageId.current !== selectedGarageId) return
       setError(e instanceof Error ? e.message : 'Unable to load work order details.')
