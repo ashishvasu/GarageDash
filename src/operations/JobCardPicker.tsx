@@ -25,12 +25,14 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
     const term = query.trim()
     if (term.length < 2) { setLoading(false); setError(''); return }
     setLoading(true); setError('')
-    garageApi.customers(garageId, 0, 10, term).then(rows => {
-      if (!cancelled) setCustomers(rows)
-    }).catch(reason => {
-      if (!cancelled) setError(reason instanceof Error ? reason.message : 'Customer search failed.')
-    }).finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+    const timer = window.setTimeout(() => {
+      garageApi.customers(garageId, 0, 10, term).then(rows => {
+        if (!cancelled) setCustomers(rows)
+      }).catch(reason => {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : 'Customer search failed.')
+      }).finally(() => { if (!cancelled) setLoading(false) })
+    }, 250)
+    return () => { cancelled = true; window.clearTimeout(timer) }
   }, [garageId, query])
 
   useEffect(() => {
