@@ -140,7 +140,7 @@ export const garageApi = {
     else if (statuses) params.set('status', statuses)
     return apiRequest<Page<JobCard>>(`/api/v1/garages/${id}/job-cards?${params.toString()}`)
   },
-  customers: (id: string, page = 0, size = 20) => apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?page=${page}&size=${size}`),
+  customers: (id: string, page = 0, size = 20, search = '') => { const params = new URLSearchParams({ page: String(page), size: String(size) }); if (search.trim()) params.set(/^\\+?[\\d\\s()-]+$/.test(search.trim()) ? 'phone' : 'name', search.trim()); return apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?${params.toString()}`) },
   customer: (garageId: string, customerId: string) => apiRequest<Customer>(`/api/v1/garages/${garageId}/customers/${customerId}`),
   inventory: (id: string, page = 0, size = 20) => apiRequest<Page<StockItem>>(`/api/v1/garages/${id}/inventory/items?page=${page}&size=${size}`),
   lowStock: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/low-stock`),
