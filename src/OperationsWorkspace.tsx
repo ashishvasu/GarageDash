@@ -233,7 +233,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       setInvoicePaymentsRows(payments)
       void loadJobContext(invoice.jobCardId, selectedGarageId).then(context => {
         if (requestId === invoiceRequestId.current && activeGarageId.current === selectedGarageId) setSelectedJobContext(context)
-      }).catch(() => setSelectedJobContext(null))
+      }).catch(() => {
+        if (requestId === invoiceRequestId.current && activeGarageId.current === selectedGarageId) setSelectedJobContext(null)
+      })
     } catch (e) {
       if (requestId !== invoiceRequestId.current || activeGarageId.current !== selectedGarageId) return
       setError(e instanceof Error ? e.message : 'Unable to load invoice details.')
@@ -254,7 +256,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       setSelectedWorkOrder(detail)
       void loadJobContext(order.jobCardId, selectedGarageId).then(context => {
         if (requestId === workOrderRequestId.current && activeGarageId.current === selectedGarageId) setSelectedJobContext(context)
-      }).catch(() => setSelectedJobContext(null))
+      }).catch(() => {
+        if (requestId === workOrderRequestId.current && activeGarageId.current === selectedGarageId) setSelectedJobContext(null)
+      })
     } catch (e) {
       if (requestId !== workOrderRequestId.current || activeGarageId.current !== selectedGarageId) return
       setError(e instanceof Error ? e.message : 'Unable to load work order details.')
