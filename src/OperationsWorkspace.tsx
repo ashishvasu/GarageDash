@@ -96,7 +96,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     const succeeded = await run('Payment recording', () => garageApi.recordInvoicePayment(garageId!, resourceId, key, { amount: Number(paymentAmount), method: paymentMethod, reference: paymentReference || undefined }))
     if (succeeded) setPaymentIdempotencyKey(null)
   }
-  const json = (value: unknown) => <pre className="workflow-json">{JSON.stringify(value, null, 2)}</pre>
   const field = (label: string, value: string, set: (v: string) => void, type = 'text') => <label className="module-field">{label}<input type={type} value={value} onChange={e => set(e.target.value)} /></label>
   const select = <T extends string,>(label: string, value: T, set: (v: T) => void, values: readonly T[]) => <label className="module-field">{label}<select value={value} onChange={e => set(e.target.value as T)}>{values.map(v => <option key={v} value={v}>{v.replaceAll('_',' ')}</option>)}</select></label>
   const button = (label: string, action: () => Promise<unknown>, disabled = false) => <button type="button" className="button button-secondary" disabled={busy || disabled} onClick={() => void run(label, action)}>{label}</button>
@@ -258,7 +257,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {invoicePaymentsRows.length===0?<div className="ops-empty compact">No payments recorded yet.</div>:<div className="ops-line-list">{invoicePaymentsRows.map(payment=><div className="ops-line" key={payment.id}><div><b>{formatINR(payment.amount)} · {payment.method}</b><small>{payment.reference||'No reference'} · {new Date(payment.paidAt).toLocaleString('en-IN')}</small></div></div>)}</div>}
       {section==='Payments'&&<div className="ops-payment-form"><h3 className="ops-subheading">Collect payment</h3><p>Remaining balance: <b>{formatINR(Math.max(0,selectedInvoice.total-selectedInvoice.amountPaid))}</b></p>
         {field('Amount (₹)',paymentAmount,setPaymentAmount,'number')}{select('Payment method',paymentMethod,setPaymentMethod,['CASH','UPI','CARD','BANK_TRANSFER'])}{field('Reference / transaction ID',paymentReference,setPaymentReference)}
-        {button('Record payment',async()=>{const amount=Math.round(Number(paymentAmount)*100);const updatedPayment=await garageApi.recordInvoicePayment(garageId!,selectedInvoice.id,paymentIdempotencyKey??crypto.randomUUID(),{amount,method:paymentMethod,reference:paymentReference||undefined});setPaymentIdempotencyKey(null);setPaymentAmount('');setPaymentReference('');await selectInvoice(selectedInvoice);await refreshOperationalLists();return updatedPayment},Number(paymentAmount)<=0||Math.round(Number(paymentAmount)*100)>selectedInvoice.total-selectedInvoice.amountPaid||!['ISSUED','PARTIALLY_PAID'].includes(selectedInvoice.status))}
+        {button('Record payment',async()=>{const amount=Math.round(Number(paymentAmount)*100);const key=paymentIdempotencyKey??crypto.randomUUID();setPaymentIdempotencyKey(key);const updatedPayment=await garageApi.recordInvoicePayment(garageId!,selectedInvoice.id,key,{amount,method:paymentMethod,reference:paymentReference||undefined});setPaymentIdempotencyKey(null);setPaymentAmount('');setPaymentReference('');await selectInvoice(selectedInvoice);await refreshOperationalLists();return updatedPayment},Number(paymentAmount)<=0||Math.round(Number(paymentAmount)*100)>selectedInvoice.total-selectedInvoice.amountPaid||!['ISSUED','PARTIALLY_PAID'].includes(selectedInvoice.status))}
         <p className="workflow-hint">Payment retries retain their idempotency key. Amounts are entered in rupees and sent in paise.</p>
       </div>}
     </section>}
@@ -313,6 +312,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     {error && <div className="api-banner api-banner-error">{error}</div>}
     {message && <div className="module-demo-note">{message}</div>}
     {panel}
-    {result !== null && <section className="panel workflow-panel"><div className="workflow-result-head"><h2>Latest backend response</h2><button type="button" className="button button-secondary" onClick={()=>setResult(null)}>Clear</button></div>{json(result)}</section>}
+
   </div>
 }
