@@ -111,6 +111,9 @@ export type Garage = { id: string; name: string; phone?: string; email?: string;
 export type Capability = { key: string; name: string; description?: string; enabled: boolean }
 export type JobCard = { id: string; garageId: string; bookingId?: string; customerId: string; vehicleId: string; status: 'OPEN'|'IN_PROGRESS'|'READY_FOR_DELIVERY'|'CLOSED'|'CANCELLED'; odometerReading?: number; reportedIssue?: string; diagnosis?: string; workPerformed?: string; technicianNotes?: string; createdAt: string; updatedAt: string }
 export type Page<T> = { content: T[]; page: number; size: number; totalElements: number; totalPages: number; hasNext: boolean }
+export type DashboardSummary = { totalJobCards: number; activeJobCards: number; todaysBookings: number; upcomingBookings: number; pendingBookingRequests: number; totalCustomers: number; totalVehiclesServiced: number; revenueCollected: number; outstandingPayments: number; pendingInvoices: number; lowStockInventory: number; asOfDate: string }
+export type DashboardJobCard = { id: string; customerName: string; vehicleRegistration: string; status: string; createdAt: string }
+export type DashboardBooking = { id: string; customerName: string; vehicleRegistration: string; serviceType: string; startTime: string; status: string }
 export type Customer = { id: string; name: string; phone?: string; email?: string }
 export type Vehicle = { id: string; customerId: string; registrationNumber: string; make: string; model: string; variant?: string; manufacturingYear?: number; fuelType?: string; vin?: string; odometerReading: number; active: boolean; vehicleType?: string }
 export type StockItem = { id: string; garageId: string; sku: string; name: string; brand?: string; category?: string; unitPrice: number; quantityOnHand: number; reorderLevel: number; active: boolean }
@@ -127,6 +130,9 @@ export type WorkingHour = { day: string; openTime?: string; closeTime?: string; 
 
 export const garageApi = {
   garage: (id: string) => apiRequest<Garage>(`/api/v1/garages/${id}`),
+  dashboardSummary: (id: string, date?: string) => apiRequest<DashboardSummary>(`/api/v1/garages/${id}/dashboard/summary${date ? `?date=${date}` : ''}`),
+  dashboardRecentBookings: (id: string, limit = 8) => apiRequest<{ bookings: DashboardBooking[] }>(`/api/v1/garages/${id}/dashboard/recent-bookings?limit=${limit}`),
+  dashboardRecentJobCards: (id: string, limit = 8) => apiRequest<{ jobCards: DashboardJobCard[] }>(`/api/v1/garages/${id}/dashboard/recent-job-cards?limit=${limit}`),
   capabilities: (id: string) => apiRequest<Capability[]>(`/api/v1/garages/${id}/capabilities`),
   jobCards: (id: string, statuses?: JobCard['status'][] | JobCard['status'], page = 0, size = 50) => {
     const params = new URLSearchParams({ page: String(page), size: String(size) })
@@ -134,9 +140,9 @@ export const garageApi = {
     else if (statuses) params.set('status', statuses)
     return apiRequest<Page<JobCard>>(`/api/v1/garages/${id}/job-cards?${params.toString()}`)
   },
-  customers: (id: string, page = 0, size = 50) => apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?page=${page}&size=${size}`),
+  customers: (id: string, page = 0, size = 20) => apiRequest<Customer[]>(`/api/v1/garages/${id}/customers?page=${page}&size=${size}`),
   customer: (garageId: string, customerId: string) => apiRequest<Customer>(`/api/v1/garages/${garageId}/customers/${customerId}`),
-  inventory: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/items`),
+  inventory: (id: string, page = 0, size = 20) => apiRequest<Page<StockItem>>(`/api/v1/garages/${id}/inventory/items?page=${page}&size=${size}`),
   lowStock: (id: string) => apiRequest<StockItem[]>(`/api/v1/garages/${id}/inventory/low-stock`),
   staff: (id: string) => apiRequest<GarageUser[]>(`/api/v1/garages/${id}/users`),
   createJobCard: (garageId: string, request: { customerId: string; vehicleId: string; odometerReading?: number; reportedIssue?: string }) => apiRequest<JobCard>(`/api/v1/garages/${garageId}/job-cards`, { method: 'POST', body: JSON.stringify(request) }),
@@ -147,6 +153,7 @@ export const garageApi = {
   vehicles: (garageId: string, customerId: string) => apiRequest<Vehicle[]>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles`),
   vehicle: (garageId: string, customerId: string, vehicleId: string) => apiRequest<Vehicle>(`/api/v1/garages/${garageId}/customers/${customerId}/vehicles/${vehicleId}`),
   createBooking: (garageId: string, request: { customerId: string; vehicleId: string; serviceTypes: GarageServiceType[]; startTime: string; customerNote?: string }) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/front-desk`, { method: 'POST', body: JSON.stringify(request) }),
+  bookings: (garageId: string, status?: BookingStatus, page = 0, size = 20) => { const params = new URLSearchParams({ page: String(page), size: String(size) }); if (status) params.set('status', status); return apiRequest<Page<Booking>>(`/api/v1/garages/${garageId}/bookings?${params.toString()}`) },
   booking: (garageId: string, bookingId: string) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}`),
   updateBookingStatus: (garageId: string, bookingId: string, status: BookingStatus) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   rescheduleBooking: (garageId: string, bookingId: string, startTime: string) => apiRequest<Booking>(`/api/v1/garages/${garageId}/bookings/${bookingId}/reschedule`, { method: 'POST', body: JSON.stringify({ startTime }) }),
