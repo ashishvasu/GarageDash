@@ -86,6 +86,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [workOrderRows, setWorkOrderRows] = useState<WorkOrder[]>([])
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null)
   const [selectedJobContext, setSelectedJobContext] = useState<{customer?:Customer;vehicle?:Vehicle} | null>(null)
+  const [registerJobContexts, setRegisterJobContexts] = useState<Record<string, { customer?: Customer; vehicle?: Vehicle }>>({})
   const [listLoading, setListLoading] = useState(false)
   const [operationalPage, setOperationalPage] = useState(0)
   const [operationalTotalPages, setOperationalTotalPages] = useState(0)
@@ -213,6 +214,42 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     return { customer, vehicle: vehicles.find(vehicle => vehicle.id === job.vehicleId) }
   }
 
+  // Enrich each visible register row from existing garage-scoped read endpoints.
+  // Deduplicate customer/vehicle lookups per page and ignore responses from stale pages/garages.
+  useEffect(() => {
+    if (!garageId || !['Invoices', 'Payments', 'Work Orders'].includes(section)) {
+      setRegisterJobContexts({})
+      return
+    }
+    let cancelled = false
+    const rows = section === 'Work Orders' ? workOrderRows : invoiceRows
+    const jobs = [...new Map(rows.map(row => [row.jobCardId, row.jobCardId])).values()]
+    if (jobs.length === 0) { setRegisterJobContexts({}); return }
+    setRegisterJobContexts({})
+    const load = async () => {
+      const jobCards = await Promise.all(jobs.map(async jobId => {
+        try { return await garageApi.jobCard(garageId, jobId) } catch { return null }
+      }))
+      const customerIds = [...new Set(jobCards.filter((job): job is JobCard => job !== null).map(job => job.customerId))]
+      const customerData = await Promise.all(customerIds.map(async customerId => {
+        try {
+          const [customer, vehicles] = await Promise.all([garageApi.customer(garageId, customerId), garageApi.vehicles(garageId, customerId)])
+          return { customerId, customer, vehicles }
+        } catch { return { customerId, customer: undefined, vehicles: [] as Vehicle[] } }
+      }))
+      if (cancelled) return
+      const customers = new Map(customerData.map(item => [item.customerId, item.customer]))
+      const vehicles = new Map(customerData.flatMap(item => item.vehicles.map(vehicle => [vehicle.id, vehicle] as const)))
+      const contexts: Record<string, { customer?: Customer; vehicle?: Vehicle }> = {}
+      jobCards.forEach(job => {
+        if (job) contexts[job.id] = { customer: customers.get(job.customerId), vehicle: vehicles.get(job.vehicleId) }
+      })
+      setRegisterJobContexts(contexts)
+    }
+    void load()
+    return () => { cancelled = true }
+  }, [garageId, section, invoiceRows, workOrderRows])
+
   const selectInvoice = async (invoice: Invoice) => {
     if (!garageId) return
     const requestId = ++invoiceRequestId.current
@@ -315,7 +352,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {listError && <div className="api-banner api-banner-error">{listError}</div>}
       {listLoading ? <div className="ops-empty">Loading work orders…</div> : workOrderRows.length === 0 ? <div className="ops-empty">No work orders found. Create one from an active job card below.</div> :
         <div className="ops-record-list">{workOrderRows.map(order=><button type="button" className={'ops-record '+(selectedWorkOrder?.id===order.id?'selected':'')} key={order.id} onClick={()=>void selectWorkOrder(order)}>
-          <span className="ops-record-main"><b>{order.id.slice(0,8)}</b><small>Job card {order.jobCardId.slice(0,8)} · {order.items.length} line items</small></span><span className={'ops-status '+order.status.toLowerCase().replaceAll('_','-')}>{order.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(order.items.reduce((sum,item)=>sum+item.unitPrice*item.plannedQuantity-item.discount+item.tax,0))}</b>
+          <span className="ops-record-main"><b>{registerJobContexts[order.jobCardId]?.customer?.name || 'Customer details loading'}</b><small>{registerJobContexts[order.jobCardId]?.vehicle ? `${registerJobContexts[order.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[order.jobCardId]?.vehicle?.make} ${registerJobContexts[order.jobCardId]?.vehicle?.model}` : `Job card ${order.jobCardId.slice(0,8)} · ${order.items.length} line items`}</small></span><span className={'ops-status '+order.status.toLowerCase().replaceAll('_','-')}>{order.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(order.items.reduce((sum,item)=>sum+item.unitPrice*item.plannedQuantity-item.discount+item.tax,0))}</b>
         </button>)}</div>}{!listLoading && operationalTotalPages > 1 && pagination}
     </section>
     <section className="panel workflow-panel"><h2>Create work order</h2><p>Start from an existing job card. No IDs need to be copied from another screen.</p>
@@ -339,7 +376,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {listError && <div className="api-banner api-banner-error">{listError}</div>}
       {listLoading ? <div className="ops-empty">Loading invoices…</div> : invoiceRows.length===0 ? <div className="ops-empty">No invoices found for this garage.</div> :
         <div className="ops-record-list">{invoiceRows.map(invoice=><button type="button" className={'ops-record '+(selectedInvoice?.id===invoice.id?'selected':'')} key={invoice.id} onClick={()=>void selectInvoice(invoice)}>
-          <span className="ops-record-main"><b>Invoice {invoice.id.slice(0,8)}</b><small>Job card {invoice.jobCardId.slice(0,8)} · {new Date(invoice.createdAt).toLocaleDateString('en-IN')}</small></span><span className={'ops-status '+invoice.status.toLowerCase().replaceAll('_','-')}>{invoice.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(invoice.total)}</b>
+          <span className="ops-record-main"><b>{registerJobContexts[invoice.jobCardId]?.customer?.name || `Invoice ${invoice.id.slice(0,8)}`}</b><small>{registerJobContexts[invoice.jobCardId]?.vehicle ? `${registerJobContexts[invoice.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[invoice.jobCardId]?.vehicle?.make} ${registerJobContexts[invoice.jobCardId]?.vehicle?.model}` : `Job card ${invoice.jobCardId.slice(0,8)}`} · {new Date(invoice.createdAt).toLocaleDateString('en-IN')}</small></span><span className={'ops-status '+invoice.status.toLowerCase().replaceAll('_','-')}>{invoice.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(invoice.total)}</b>
         </button>)}</div>}{!listLoading && operationalTotalPages > 1 && pagination}
     </section>
     {section==='Invoices' && <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
