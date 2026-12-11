@@ -30,7 +30,7 @@ const icons: Record<string, typeof CalendarDays> = {
   Reports: ChartNoAxesCombined, Settings, 'Help & Support': CircleHelp,
 }
 
-export default function ModuleWorkspace({ section, search, garageId }: { section: string; search: string; garageId?: string }) {
+export default function ModuleWorkspace({ section, search, garageId, createSignal = 0 }: { section: string; search: string; garageId?: string; createSignal?: number }) {
   const [filter, setFilter] = useState('All statuses')
   const [selected, setSelected] = useState<RecordItem | null>(null)
   const [creating, setCreating] = useState(false)
@@ -61,6 +61,9 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [selectedSlot, setSelectedSlot] = useState('')
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [bookingRecord, setBookingRecord] = useState<Booking | null>(null)
+  const [bookingCustomer, setBookingCustomer] = useState<Customer | null>(null)
+  const [bookingVehicle, setBookingVehicle] = useState<Vehicle | null>(null)
+  const [bookingContextLoading, setBookingContextLoading] = useState(false)
   const [bookingLookupId, setBookingLookupId] = useState('')
   const [bookingRescheduleTime, setBookingRescheduleTime] = useState('')
   const [bookingCreatedJobCardId, setBookingCreatedJobCardId] = useState('')
@@ -93,6 +96,11 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   const [stockAdjustmentType, setStockAdjustmentType] = useState<'PURCHASE'|'ADJUSTMENT_IN'|'ADJUSTMENT_OUT'|'RETURN'>('PURCHASE')
   const [stockAdjustmentNote, setStockAdjustmentNote] = useState('')
   const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
+
+  useEffect(() => {
+    if (!createSignal || section !== 'Bookings') return
+    setMutationError(''); setMutationMessage(''); setCreating(true)
+  }, [createSignal, section])
 
   useEffect(() => {
     let cancelled = false
@@ -176,17 +184,39 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
     setSaving(true); setMutationError(''); setMutationMessage('')
     try {
       const created = await garageApi.createBooking(garageId, { customerId, vehicleId, serviceTypes: selectedServiceTypes, startTime: bookingDate + 'T' + selectedSlot, customerNote: reportedIssue.trim() || undefined })
-      setBookingRecord(created); setBookingLookupId(created.id); setMutationMessage('Booking created successfully.')
+      setBookingRecord(created); setBookingLookupId(created.id)
+      setBookingCustomer(customers.find(customer => customer.id === created.customerId) ?? null)
+      setBookingVehicle(vehicles.find(vehicle => vehicle.id === created.vehicleId) ?? null)
+      setBookingCreatedJobCardId(''); setMutationMessage('Booking created successfully.')
       setCreating(false); setCustomerId(''); setVehicleId(''); setReportedIssue(''); setSelectedSlot('')
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to create booking') }
     finally { setSaving(false) }
   }
 
+  async function loadBookingContext(booking: Booking) {
+    if (!garageId) return
+    setBookingContextLoading(true)
+    setBookingCustomer(null); setBookingVehicle(null)
+    try {
+      const [customer, vehicles] = await Promise.all([
+        garageApi.customer(garageId, booking.customerId),
+        garageApi.vehicles(garageId, booking.customerId),
+      ])
+      setBookingCustomer(customer)
+      setBookingVehicle(vehicles.find(vehicle => vehicle.id === booking.vehicleId) ?? null)
+    } catch {
+      // Booking remains usable even if optional customer/vehicle enrichment is unavailable.
+    } finally { setBookingContextLoading(false) }
+  }
+
   async function lookupBooking() {
     if (!garageId || !bookingLookupId.trim()) return
     setSaving(true); setMutationError(''); setMutationMessage('')
-    try { setBookingRecord(await garageApi.booking(garageId, bookingLookupId.trim())) }
-    catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load booking') }
+    try {
+      const booking = await garageApi.booking(garageId, bookingLookupId.trim())
+      setBookingRecord(booking); setBookingCreatedJobCardId('')
+      await loadBookingContext(booking)
+    } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load booking') }
     finally { setSaving(false) }
   }
 
@@ -204,7 +234,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   async function changeBookingStatus(status: BookingStatus) {
     if (!garageId || !bookingRecord) return
     setSaving(true); setMutationError(''); setMutationMessage('')
-    try { setBookingRecord(await garageApi.updateBookingStatus(garageId, bookingRecord.id, status)); setMutationMessage('Booking status updated.') }
+    try { const updated = await garageApi.updateBookingStatus(garageId, bookingRecord.id, status); setBookingRecord(updated); setMutationMessage('Booking status updated.') }
     catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to update booking') }
     finally { setSaving(false) }
   }
@@ -477,13 +507,13 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
   return <section className="module-workspace">
     <div className="module-intro"><div className="module-icon"><Icon size={21}/></div><div><h2>{section}</h2><p>{descriptions[section] ?? 'Review performance and operational trends for your garage.'}</p></div></div>
     {section === 'Bookings' ? <div className="panel module-list-panel">
-      <div className="module-list-header"><div><h2>Booking operations</h2><p>Bookings can be created and retrieved by ID. The backend does not currently expose a garage-wide bookings list endpoint.</p></div><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }}><Plus size={16}/> Create booking</button></div>
+      <div className="module-list-header"><div><h2>Booking desk</h2><p>Create front-desk appointments, retrieve a booking and manage its lifecycle. The garage-wide schedule will be enabled when the backend collection API is available.</p></div><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }}><Plus size={16}/> Create booking</button></div>
       <div style={{padding:20}}>
         <form onSubmit={event => { event.preventDefault(); void lookupBooking() }} style={{display:'flex',gap:10,alignItems:'end',flexWrap:'wrap'}}>
           <label className="module-field" style={{flex:1,minWidth:260}}>Find booking by reference<input value={bookingLookupId} onChange={event => setBookingLookupId(event.target.value)} placeholder="Paste booking ID"/></label>
           <button className="button button-secondary" type="submit" disabled={saving || !bookingLookupId.trim()}>Find booking</button>
         </form>
-        {bookingRecord && <div className="module-detail-block"><small>Booking · {bookingRecord.id}</small><b>{bookingRecord.status.replaceAll('_',' ')} · {new Date(bookingRecord.startTime).toLocaleString('en-IN')} – {new Date(bookingRecord.endTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</b><span>{bookingRecord.serviceTypes.join(', ')}</span><div className="module-status-actions">
+        {bookingRecord && <div className="module-detail-block booking-detail-card"><div className="booking-detail-heading"><div><small>BOOKING REFERENCE</small><b>{bookingRecord.id}</b></div><span className={'module-status ' + bookingRecord.status.toLowerCase().replaceAll('_','-')}>{bookingRecord.status.replaceAll('_',' ')}</span></div><div className="booking-context-grid"><div><small>CUSTOMER</small><b>{bookingContextLoading ? 'Loading…' : bookingCustomer?.name ?? bookingRecord.customerId}</b><span>{bookingCustomer?.phone ?? 'Contact details unavailable'}</span></div><div><small>VEHICLE</small><b>{bookingVehicle ? bookingVehicle.registrationNumber : bookingRecord.vehicleId}</b><span>{bookingVehicle ? [bookingVehicle.make, bookingVehicle.model].filter(Boolean).join(' ') : 'Vehicle details unavailable'}</span></div><div><small>APPOINTMENT</small><b>{new Date(bookingRecord.startTime).toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</b><span>{new Date(bookingRecord.startTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} – {new Date(bookingRecord.endTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span></div><div><small>SERVICES</small><b>{bookingRecord.serviceTypes.map(type=>bookingServices.find(service=>service.serviceType===type)?.displayName ?? type.replaceAll('_',' ')).join(', ')}</b><span>{bookingRecord.bookingSource === 'CUSTOMER' ? 'Customer booking' : 'Created by garage staff'}</span></div></div>{bookingRecord.customerNote && <p className="booking-customer-note">{bookingRecord.customerNote}</p>}<div className="module-status-actions">
           {bookingRecord.status === 'REQUESTED' && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('CONFIRMED')}>Confirm booking</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
           {bookingRecord.status === 'CONFIRMED' && <button className="button button-primary" disabled={saving || !!bookingCreatedJobCardId} onClick={() => void createJobCardForBooking()}>Create job card from booking</button>}
           {['CONFIRMED','RESCHEDULED'].includes(bookingRecord.status) && <><button className="button button-primary" disabled={saving} onClick={() => void changeBookingStatus('COMPLETED')}>Mark completed</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('NO_SHOW')}>Mark no-show</button><button className="button button-secondary" disabled={saving} onClick={() => void changeBookingStatus('CANCELLED')}>Cancel</button></>}
@@ -491,7 +521,7 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
           <form onSubmit={event=>{event.preventDefault();if(garageId && bookingRescheduleTime){setSaving(true);garageApi.rescheduleBooking(garageId,bookingRecord.id,bookingRescheduleTime).then(setBookingRecord).then(()=>setMutationMessage('Booking rescheduled.')).catch(e=>setMutationError(e instanceof Error?e.message:'Unable to reschedule booking')).finally(()=>setSaving(false))}}}>
             <label className="module-field">New appointment time<input type="datetime-local" value={bookingRescheduleTime} onChange={e=>setBookingRescheduleTime(e.target.value)} required/></label>
             <button className="button button-secondary" type="submit" disabled={saving || !bookingRescheduleTime}>Reschedule booking</button>
-          </form></div>}
+          </form>{bookingCreatedJobCardId && <div className="module-demo-note">Job card created: {bookingCreatedJobCardId}</div>}</div>}
         {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
         {mutationMessage && <div className="module-demo-note">{mutationMessage}</div>}
       </div>
@@ -557,12 +587,12 @@ export default function ModuleWorkspace({ section, search, garageId }: { section
         <p className="module-drawer-copy">Create a front-desk booking. Slot times and duration come directly from the garage availability API.</p>
         <label className="module-field">Customer<select required value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Select customer</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || customer.email || 'No contact'}</option>)}</select></label>
         <label className="module-field">Vehicle<select required value={vehicleId} onChange={event => setVehicleId(event.target.value)} disabled={!customerId}><option value="">Select vehicle</option>{vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.registrationNumber} · {vehicle.make} {vehicle.model}</option>)}</select></label>
-        <label className="module-field">Service<select value={selectedServiceTypes[0] ?? ''} onChange={event => setSelectedServiceTypes(event.target.value ? [event.target.value as GarageServiceType] : [])} required><option value="">Select service</option>{bookingServices.map(service => <option key={service.serviceType} value={service.serviceType}>{service.displayName} · {service.durationMinutes} min</option>)}</select></label>
+        <div className="module-field booking-service-picker"><span>Services</span><div className="booking-service-options">{bookingServices.map(service => <label className="booking-service-option" key={service.serviceType}><input type="checkbox" checked={selectedServiceTypes.includes(service.serviceType)} onChange={() => setSelectedServiceTypes(current => current.includes(service.serviceType) ? current.filter(type => type !== service.serviceType) : [...current, service.serviceType])}/><span><b>{service.displayName}</b><small>{service.durationMinutes} min · ₹{(service.basePrice / 100).toLocaleString('en-IN',{maximumFractionDigits:2})}</small></span></label>)}</div><small className="booking-field-hint">Select one or more services. Availability is recalculated for the combined duration.</small></div>
         <label className="module-field">Date<input type="date" min={new Date().toLocaleDateString('en-CA')} value={bookingDate} onChange={event => setBookingDate(event.target.value)} required/></label>
         <div className="module-field"><span>Available slots</span>{slotsLoading ? <p>Loading availability…</p> : bookingSlots.length === 0 ? <p>No slots available for this date and service.</p> : <div className="module-status-actions">{bookingSlots.map(slot => <button key={slot.startTime} type="button" className={selectedSlot === slot.startTime ? 'button button-primary' : 'button button-secondary'} onClick={() => setSelectedSlot(slot.startTime)}>{slot.startTime.slice(0,5)} – {slot.endTime.slice(0,5)}</button>)}</div>}</div>
         <label className="module-field">Customer note<textarea rows={3} maxLength={1000} value={reportedIssue} onChange={event => setReportedIssue(event.target.value)} placeholder="Optional note for the garage"/></label>
         {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
-        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !customerId || !vehicleId || !selectedSlot}>{saving ? 'Creating…' : 'Create booking'}</button>
+        <button className="button button-primary module-drawer-action" type="submit" disabled={saving || !customerId || !vehicleId || !selectedSlot || selectedServiceTypes.length === 0}>{saving ? 'Creating…' : 'Create booking'}</button>
         <button className="button button-secondary module-drawer-action" type="button" onClick={() => setCreating(false)}>Cancel</button>
       </form> : creating && section === 'Job Cards' ? <form onSubmit={submitJobCard}>
         <p className="module-drawer-copy">Create a standalone job card for an existing garage customer and vehicle.</p>
