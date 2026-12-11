@@ -1,5 +1,7 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
+export class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError' } }
+
 export type AuthSession = { accessToken: string; tokenType: string; expiresInSeconds: number }
 export type JwtClaims = { sub: string; userId?: string; garageIds?: string[]; roles?: string[]; permissions?: string[]; exp?: number }
 
@@ -66,7 +68,7 @@ async function performApiRequest<T>(path: string, init: RequestInit = {}): Promi
     const message = response.status === 403
       ? 'You do not have permission to perform this action.'
       : (payload?.message || payload?.error || `Request failed (${response.status})`) + rateLimitHint
-    throw new Error(message)
+    throw new ApiError(message, response.status)
   }
   if (response.status === 204 || response.status === 202) return undefined as T
   const result = await response.json() as T
