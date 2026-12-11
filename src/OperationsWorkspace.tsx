@@ -1,8 +1,9 @@
-function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100) }
-
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue } from './api'
+
+function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100) }
+
 
 type Props = { section: string; garageId?: string }
 const itemTypes = ['LABOUR', 'PART', 'SERVICE', 'OTHER'] as const
@@ -134,7 +135,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   }
   const heading = titleMap[section] ?? section
   const subheading = section === 'Reports'
-    ? 'The current backend does not expose a garage-wide reporting or analytics endpoint.'
+    ? 'Review live workshop, booking and revenue performance for your garage.'
     : 'Actions below call the live backend. These resources are created and retrieved in their parent-resource context; no mock records are shown.'
 
   let panel: ReactNode = null
