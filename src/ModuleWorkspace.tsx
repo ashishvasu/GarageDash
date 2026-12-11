@@ -131,12 +131,12 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       }
       if (section === 'Inventory') {
         const page = await garageApi.inventory(garageId, 0, 20)
-        setInventoryPage(page.page); setInventoryHasMore(page.hasNext)
+        setInventoryPage(page.number ?? page.page ?? 0); setInventoryHasMore(page.hasNext ?? !page.last)
         return page.content.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
       }
       if (section === 'Bookings') {
         const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, 0, 20)
-        setBookingPage(page.page); setBookingHasMore(page.hasNext)
+        setBookingPage(page.number ?? page.page ?? 0); setBookingHasMore(page.hasNext ?? !page.last)
         return Promise.all(page.content.map(async booking => {
           const customer = customers.find(row => row.id === booking.customerId)
           return { id: booking.id, title: customer?.name || 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }
@@ -341,7 +341,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       const page = await garageApi.jobCards(garageId, statuses, nextJobCardPage, 50)
       const rows = page.content.map(row => ({ id: row.id, title: 'Job card ' + row.id.slice(0, 8), subtitle: 'Customer ' + row.customerId.slice(0, 8) + ' · Vehicle ' + row.vehicleId.slice(0, 8), detail: row.reportedIssue || row.diagnosis || 'No job notes', status: row.status }))
       setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
-      setNextJobCardPage(page.page + 1); setJobCardsHaveMore(page.hasNext)
+      setNextJobCardPage((page.number ?? page.page ?? 0) + 1); setJobCardsHaveMore(page.hasNext ?? !page.last)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to load more job cards') }
     finally { setLoading(false) }
   }
@@ -354,12 +354,12 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         const page = await garageApi.inventory(garageId, inventoryPage + 1, 20)
         const rows = page.content.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
         setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
-        setInventoryPage(page.page); setInventoryHasMore(page.hasNext)
+        setInventoryPage(page.number ?? page.page ?? 0); setInventoryHasMore(page.hasNext ?? !page.last)
       } else if (section === 'Bookings' && bookingHasMore) {
         const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, bookingPage + 1, 20)
         const rows = page.content.map(booking => ({ id: booking.id, title: 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Customer ' + booking.customerId.slice(0, 8) + ' · Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }))
         setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
-        setBookingPage(page.page); setBookingHasMore(page.hasNext)
+        setBookingPage(page.number ?? page.page ?? 0); setBookingHasMore(page.hasNext ?? !page.last)
       }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to load more records') }
     finally { setLoading(false) }
