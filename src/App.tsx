@@ -82,7 +82,6 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [search, setSearch] = useState('')
   const [showQuick, setShowQuick] = useState(false)
   const [createSignal, setCreateSignal] = useState(0)
-  const [period, setPeriod] = useState('This week')
   const todayLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toUpperCase()
 
   const pageTitle = active === 'Dashboard' ? `Good morning${garage?.name ? '' : ''}` : active
