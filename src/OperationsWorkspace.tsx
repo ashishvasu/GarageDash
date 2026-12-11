@@ -33,8 +33,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [paymentAmount, setPaymentAmount] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'CASH'|'UPI'|'CARD'|'BANK_TRANSFER'>('UPI')
   const [paymentReference, setPaymentReference] = useState('')
-  const [actualQuantity, setActualQuantity] = useState('1')
-  const [technicianNotes, setTechnicianNotes] = useState('')
+  const [workItemDrafts, setWorkItemDrafts] = useState<Record<string, { actualQuantity: string; technicianNotes: string }>>({})
+  const [paymentOutcomeUnknown, setPaymentOutcomeUnknown] = useState(false)
+  const [registerStatus, setRegisterStatus] = useState('ALL')
   const [transferType, setTransferType] = useState<'PICKUP'|'DROP'>('PICKUP')
   const [transferAddress, setTransferAddress] = useState('')
   const [transferLat, setTransferLat] = useState('0')
@@ -114,6 +115,14 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setOtpVerified(false)
   }, [resourceId, otpPurpose, otp])
 
+  useEffect(() => {
+    setResourceId(''); setItemId(''); setServiceId(''); setJobCardId(''); setNotes('')
+    setSelectedInvoice(null); setSelectedWorkOrder(null); setSelectedJobContext(null)
+    setInvoicePaymentsRows([]); setPaymentAmount(''); setPaymentReference('')
+    setPaymentIdempotencyKey(null); setPaymentOutcomeUnknown(false); setWorkItemDrafts({})
+    setError(''); setMessage('')
+  }, [section])
+
   // Clear tenant-scoped data and invalidate in-flight detail requests on garage switch.
   useEffect(() => {
     if (activeGarageId.current === garageId) return
@@ -132,6 +141,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setPaymentIdempotencyKey(null)
     setPaymentAmount('')
     setPaymentReference('')
+    setPaymentOutcomeUnknown(false)
+    setWorkItemDrafts({})
+    setRegisterStatus('ALL')
     setError('')
     setMessage('')
     setListError('')
@@ -178,9 +190,10 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     let cancelled = false
     setListLoading(true)
     setListError('')
+    const selectedStatus = registerStatus === 'ALL' ? undefined : registerStatus
     const load = section === 'Work Orders'
-      ? garageApi.workOrders(garageId, undefined, operationalPage, 20)
-      : garageApi.invoices(garageId, undefined, operationalPage, 20)
+      ? garageApi.workOrders(garageId, selectedStatus as WorkOrder['status'] | undefined, operationalPage, 20)
+      : garageApi.invoices(garageId, selectedStatus as Invoice['status'] | undefined, operationalPage, 20)
     load.then(page => {
       if (cancelled) return
       setOperationalTotalPages(page.totalPages)
@@ -190,7 +203,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       if (!cancelled) setListError(error instanceof Error ? error.message : 'The operational list could not be loaded.')
     }).finally(() => { if (!cancelled) setListLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section, operationalPage])
+  }, [garageId, section, operationalPage, registerStatus])
 
   useEffect(() => {
     if (!garageId || !['Invoices','Work Orders'].includes(section)) return
@@ -318,6 +331,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   }
 
   const pagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || operationalPage <= 0} onClick={() => setOperationalPage(page => Math.max(0, page - 1))}>Previous</button><span>Page {operationalPage + 1}{operationalTotalPages > 0 ? ` of ${operationalTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || operationalTotalPages === 0 || operationalPage + 1 >= operationalTotalPages} onClick={() => setOperationalPage(page => page + 1)}>Next</button></div>
+  const registerFilter = <label className="module-field ops-register-filter">Status<select value={registerStatus} onChange={event => { setRegisterStatus(event.target.value); setOperationalPage(0); setSelectedInvoice(null); setSelectedWorkOrder(null) }}><option value="ALL">All statuses</option>{(section === 'Work Orders' ? ['OPEN','IN_PROGRESS','ON_HOLD','COMPLETED','CANCELLED'] : ['DRAFT','ISSUED','PARTIALLY_PAID','PAID','CANCELLED']).map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
 
   const titleMap: Record<string,string> = {
     'Quotes & Estimates':'Estimates and quotes','Work Orders':'Work orders','Invoices':'Invoices',
@@ -350,43 +364,43 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     </section>
   </>
   else if (section === 'Work Orders') panel = <>
-    <OperationalRegister title="Workshop work queue" description="Track active work, planned parts and labour, and completion progress." count={workOrderRows.length} loading={listLoading} error={listError} emptyMessage="No work orders found. Create one from an active job card below." pagination={operationalTotalPages > 1 ? pagination : undefined}>
+    <OperationalRegister title="Workshop work queue" description="Track active work, planned parts and labour, and completion progress." count={workOrderRows.length} loading={listLoading} filter={registerFilter} error={listError} emptyMessage="No work orders found. Create one from an active job card below." pagination={operationalTotalPages > 1 ? pagination : undefined}>
       {workOrderRows.map(order=><OperationalRegisterRow key={order.id} selected={selectedWorkOrder?.id===order.id} onClick={()=>void selectWorkOrder(order)} title={registerJobContexts[order.jobCardId]?.customer?.name || 'Customer unavailable'} subtitle={registerJobContexts[order.jobCardId]?.vehicle ? `${registerJobContexts[order.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[order.jobCardId]?.vehicle?.make} ${registerJobContexts[order.jobCardId]?.vehicle?.model}` : `Job card ${order.jobCardId.slice(0,8)} · ${order.items.length} line items`} status={order.status} total={formatINR(order.items.reduce((sum,item)=>sum+item.unitPrice*item.plannedQuantity-item.discount+item.tax,0))} />)}
     </OperationalRegister>
     <section className="panel workflow-panel"><h2>Create work order</h2><p>Start from an existing job card. No IDs need to be copied from another screen.</p>
-      <JobCardPicker value={jobCardId} onChange={setJobCardId} options={jobCardOptions} customerFilter={jobCardCustomerFilter} onCustomerFilterChange={value=>{setJobCardCustomerFilter(value);setJobCardPage(0)}} vehicleFilter={jobCardVehicleFilter} onVehicleFilterChange={value=>{setJobCardVehicleFilter(value);setJobCardPage(0)}} page={jobCardPage} totalPages={jobCardTotalPages} onPageChange={setJobCardPage} loading={listLoading} />
+      <JobCardPicker garageId={garageId!} value={jobCardId} onChange={setJobCardId} />
       {button('Create work order',async()=>{const created=await garageApi.createWorkOrder(garageId!,jobCardId);setSelectedWorkOrder(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
     </section>
     {selectedWorkOrder && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Work order detail</h2><p>{selectedJobContext?.customer?.name || 'Customer details unavailable'} · {selectedJobContext?.vehicle ? `${selectedJobContext.vehicle.registrationNumber} · ${selectedJobContext.vehicle.make} ${selectedJobContext.vehicle.model}` : 'Vehicle details unavailable'} · Job card {selectedWorkOrder.jobCardId.slice(0,8)} · Updated {new Date(selectedWorkOrder.updatedAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedWorkOrder.status.toLowerCase().replaceAll('_','-')}>{selectedWorkOrder.status.replaceAll('_',' ')}</span></div>
-      <div className="ops-line-list">{selectedWorkOrder.items.map(item=><WorkOrderItemRow key={item.id} item={item} actualQuantity={actualQuantity} technicianNotes={technicianNotes} busy={busy} formatINR={formatINR} onActualQuantityChange={setActualQuantity} onTechnicianNotesChange={setTechnicianNotes} onComplete={itemToComplete=>void run('Work item completion',async()=>{const updated=await garageApi.completeWorkOrderItem(garageId!,selectedWorkOrder.id,itemToComplete.id,{actualQuantity:Number(actualQuantity),technicianNotes:technicianNotes.trim()||undefined});const detail=await garageApi.workOrder(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(detail);setMessage('Work item completed.');setActualQuantity('1');setTechnicianNotes('');return updated})} />)}</div>
+      <div className="ops-line-list">{selectedWorkOrder.items.map(item=>{const draft=workItemDrafts[item.id]??{actualQuantity:String(item.plannedQuantity),technicianNotes:''};return <WorkOrderItemRow key={item.id} item={item} actualQuantity={draft.actualQuantity} technicianNotes={draft.technicianNotes} busy={busy} formatINR={formatINR} onActualQuantityChange={value=>setWorkItemDrafts(rows=>({...rows,[item.id]:{...draft,actualQuantity:value}}))} onTechnicianNotesChange={value=>setWorkItemDrafts(rows=>({...rows,[item.id]:{...draft,technicianNotes:value}}))} onComplete={()=>void run('Work item completion',async()=>{const actual=Number(draft.actualQuantity);if(!Number.isFinite(actual)||actual<=0)throw new Error('Actual quantity must be greater than zero.');if(actual>item.plannedQuantity)throw new Error('Actual quantity cannot exceed the planned quantity.');const updated=await garageApi.completeWorkOrderItem(garageId!,selectedWorkOrder.id,item.id,{actualQuantity:actual,technicianNotes:draft.technicianNotes.trim()||undefined});const detail=await garageApi.workOrder(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(detail);setWorkItemDrafts(rows=>{const next={...rows};delete next[item.id];return next});setMessage('Work item completed.');return updated})} />})}</div>
       {selectedWorkOrder.status==='OPEN' || selectedWorkOrder.status==='IN_PROGRESS' ? <div className="ops-editor"><div className="workflow-grid">{select('Item type',itemType,setItemType,itemTypes)}{field('Description',description,setDescription)}{field('Quantity',quantity,setQuantity,'number')}{field('Unit price (₹)',unitPrice,setUnitPrice,'number')}</div>{button('Add line item',async()=>{const created=await garageApi.addWorkOrderItem(garageId!,selectedWorkOrder.id,{type:itemType,description,quantity:Number(quantity),unitPrice:Math.round(Number(unitPrice)*100)});setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));setDescription('');return created},!description.trim()||Number(quantity)<1||Number(unitPrice)<0)}</div>:null}
       <div className="workflow-actions">{button('Map approved quote',async()=>{await garageApi.mapWorkOrderQuote(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));return {updated:true}},!selectedWorkOrder.quoteId)}{button('Map estimate items',async()=>{await garageApi.mapWorkOrderEstimate(garageId!,selectedWorkOrder.id);setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));return {updated:true}},!selectedWorkOrder.estimateId)}
         {selectedWorkOrder.status==='OPEN'&&button('Start work',async()=>{const updated=await garageApi.transitionWorkOrder(garageId!,selectedWorkOrder.id,'IN_PROGRESS');setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));await refreshOperationalLists();return updated})}
         {selectedWorkOrder.status==='IN_PROGRESS'&&button('Put on hold',async()=>{const updated=await garageApi.transitionWorkOrder(garageId!,selectedWorkOrder.id,'ON_HOLD');setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));await refreshOperationalLists();return updated})}
         {selectedWorkOrder.status==='ON_HOLD'&&button('Resume work',async()=>{const updated=await garageApi.transitionWorkOrder(garageId!,selectedWorkOrder.id,'IN_PROGRESS');setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));await refreshOperationalLists();return updated})}
         {['OPEN','IN_PROGRESS','ON_HOLD'].includes(selectedWorkOrder.status)&&button('Cancel work order',async()=>{if(!window.confirm('Cancel this work order?'))return {cancelled:true};const updated=await garageApi.transitionWorkOrder(garageId!,selectedWorkOrder.id,'CANCELLED');setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));await refreshOperationalLists();return updated})}
-        {['OPEN','IN_PROGRESS'].includes(selectedWorkOrder.status)&&button('Complete work order',async()=>{if(!window.confirm('Mark this work order completed?'))return {cancelled:true};const updated=await garageApi.transitionWorkOrder(garageId!,selectedWorkOrder.id,'COMPLETED');setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));await refreshOperationalLists();return updated},selectedWorkOrder.items.some(item=>!item.completedAt))}</div>
+        {['OPEN','IN_PROGRESS'].includes(selectedWorkOrder.status)&&button('Complete work order',async()=>{if(!window.confirm('Complete work order '+selectedWorkOrder.id.slice(0,8)+'? Confirm all line items and actual quantities first.'))return {cancelled:true};const updated=await garageApi.transitionWorkOrder(garageId!,selectedWorkOrder.id,'COMPLETED');setSelectedWorkOrder(await garageApi.workOrder(garageId!,selectedWorkOrder.id));await refreshOperationalLists();return updated},selectedWorkOrder.items.some(item=>!item.completedAt))}</div>
     </section>}
   </>
   else if (section === 'Invoices' || section === 'Payments') panel = <>
-    <OperationalRegister title={section==='Payments'?'Payment collection':'Invoice register'} description={section==='Payments'?'Select an invoice to review its payment history and collect an outstanding balance.':'Review draft, issued, partially paid and settled invoices.'} count={invoiceRows.length} loading={listLoading} error={listError} emptyMessage="No invoices found for this garage." pagination={operationalTotalPages > 1 ? pagination : undefined}>
+    <OperationalRegister title={section==='Payments'?'Payment collection':'Invoice register'} description={section==='Payments'?'Select an invoice to review its payment history and collect an outstanding balance.':'Review draft, issued, partially paid and settled invoices.'} count={invoiceRows.length} loading={listLoading} filter={registerFilter} error={listError} emptyMessage="No invoices found for this garage." pagination={operationalTotalPages > 1 ? pagination : undefined}>
       {invoiceRows.map(invoice=><OperationalRegisterRow key={invoice.id} selected={selectedInvoice?.id===invoice.id} onClick={()=>void selectInvoice(invoice)} title={registerJobContexts[invoice.jobCardId]?.customer?.name || `Invoice ${invoice.id.slice(0,8)}`} subtitle={`${registerJobContexts[invoice.jobCardId]?.vehicle ? `${registerJobContexts[invoice.jobCardId]?.vehicle?.registrationNumber} · ${registerJobContexts[invoice.jobCardId]?.vehicle?.make} ${registerJobContexts[invoice.jobCardId]?.vehicle?.model}` : `Job card ${invoice.jobCardId.slice(0,8)}`} · ${new Date(invoice.createdAt).toLocaleDateString('en-IN')}`} status={invoice.status} total={formatINR(invoice.total)} />)}
     </OperationalRegister>
     {section==='Invoices' && <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
-      <JobCardPicker value={jobCardId} onChange={setJobCardId} options={jobCardOptions} customerFilter={jobCardCustomerFilter} onCustomerFilterChange={value=>{setJobCardCustomerFilter(value);setJobCardPage(0)}} vehicleFilter={jobCardVehicleFilter} onVehicleFilterChange={value=>{setJobCardVehicleFilter(value);setJobCardPage(0)}} page={jobCardPage} totalPages={jobCardTotalPages} onPageChange={setJobCardPage} loading={listLoading} serviceLabel="Workshop service" />
+      <JobCardPicker garageId={garageId!} value={jobCardId} onChange={setJobCardId} serviceLabel="Workshop service" />
       {field('Invoice notes',notes,setNotes)}
       {button('Create draft invoice',async()=>{const created=await garageApi.createInvoice(garageId!,jobCardId,notes);setSelectedInvoice(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
     </section>}
     {selectedInvoice && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Invoice {selectedInvoice.id.slice(0,8)}</h2><p>{selectedJobContext?.customer?.name || 'Customer details unavailable'} · {selectedJobContext?.vehicle ? `${selectedJobContext.vehicle.registrationNumber} · ${selectedJobContext.vehicle.make} ${selectedJobContext.vehicle.model}` : 'Vehicle details unavailable'} · Job card {selectedInvoice.jobCardId.slice(0,8)} · Created {new Date(selectedInvoice.createdAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedInvoice.status.toLowerCase().replaceAll('_','-')}>{selectedInvoice.status.replaceAll('_',' ')}</span></div>
       <div className="ops-financial-grid"><div><small>Invoice total</small><b>{formatINR(selectedInvoice.total)}</b></div><div><small>Paid</small><b>{formatINR(selectedInvoice.amountPaid)}</b></div><div><small>Balance due</small><b>{formatINR(Math.max(0,selectedInvoice.total-selectedInvoice.amountPaid))}</b></div></div>
       <div className="ops-breakdown"><span>Subtotal <b>{formatINR(selectedInvoice.subtotal)}</b></span><span>Discount <b>{formatINR(selectedInvoice.discount)}</b></span><span>Tax <b>{formatINR(selectedInvoice.tax)}</b></span><span>Pickup & drop <b>{formatINR(selectedInvoice.pickupDropCharges)}</b></span></div>
-      <div className="workflow-actions">{selectedInvoice.status==='DRAFT'&&button('Issue invoice',async()=>{const updated=await garageApi.issueInvoice(garageId!,selectedInvoice.id);setSelectedInvoice(updated);await refreshOperationalLists();return updated})}{['DRAFT','ISSUED'].includes(selectedInvoice.status)&&button('Cancel invoice',async()=>{if(!window.confirm('Cancel this invoice? This changes a financial record.'))return {cancelled:true};const updated=await garageApi.cancelInvoice(garageId!,selectedInvoice.id);setSelectedInvoice(updated);await refreshOperationalLists();return updated})}</div>
+      <div className="workflow-actions">{selectedInvoice.status==='DRAFT'&&button('Issue invoice',async()=>{if(!window.confirm('Issue invoice '+selectedInvoice.id.slice(0,8)+' for '+formatINR(selectedInvoice.total)+'? Review the total before issuing.'))return {cancelled:true};const updated=await garageApi.issueInvoice(garageId!,selectedInvoice.id);setSelectedInvoice(updated);await refreshOperationalLists();return updated})}{['DRAFT','ISSUED'].includes(selectedInvoice.status)&&button('Cancel invoice',async()=>{if(!window.confirm('Cancel invoice '+selectedInvoice.id.slice(0,8)+' for '+formatINR(selectedInvoice.total)+'? This is a financial record.'))return {cancelled:true};const updated=await garageApi.cancelInvoice(garageId!,selectedInvoice.id);setSelectedInvoice(updated);await refreshOperationalLists();return updated})}</div>
       <h3 className="ops-subheading">Payment history</h3>
       {invoicePaymentsRows.length===0?<div className="ops-empty compact">No payments recorded yet.</div>:<div className="ops-line-list">{invoicePaymentsRows.map(payment=><div className="ops-line" key={payment.id}><div><b>{formatINR(payment.amount)} · {payment.method}</b><small>{payment.reference||'No reference'} · {new Date(payment.paidAt).toLocaleString('en-IN')}</small></div></div>)}</div>}
       {section==='Payments'&&<div className="ops-payment-form"><h3 className="ops-subheading">Collect payment</h3><p>Remaining balance: <b>{formatINR(Math.max(0,selectedInvoice.total-selectedInvoice.amountPaid))}</b></p>
         {field('Amount (₹)',paymentAmount,setPaymentAmount,'number')}{select('Payment method',paymentMethod,setPaymentMethod,['CASH','UPI','CARD','BANK_TRANSFER'])}{field('Reference / transaction ID',paymentReference,setPaymentReference)}
-        {button('Record payment',async()=>{const rupees=Number(paymentAmount);const amount=Math.round(rupees*100);if(!Number.isFinite(rupees)||!Number.isSafeInteger(amount)||amount<=0)throw new Error('Enter a valid payment amount greater than ₹0.');const balance=selectedInvoice.total-selectedInvoice.amountPaid;if(amount>balance)throw new Error('Payment cannot exceed the outstanding balance.');const key=paymentIdempotencyKey??crypto.randomUUID();setPaymentIdempotencyKey(key);const updatedPayment=await garageApi.recordInvoicePayment(garageId!,selectedInvoice.id,key,{amount,method:paymentMethod,reference:paymentReference.trim()||undefined});setPaymentIdempotencyKey(null);setPaymentAmount('');setPaymentReference('');await selectInvoice(selectedInvoice);await refreshOperationalLists();return updatedPayment},!Number.isFinite(Number(paymentAmount))||Number(paymentAmount)<=0||!Number.isSafeInteger(Math.round(Number(paymentAmount)*100))||Math.round(Number(paymentAmount)*100)>selectedInvoice.total-selectedInvoice.amountPaid||!['ISSUED','PARTIALLY_PAID'].includes(selectedInvoice.status))}
-        <p className="workflow-hint">Payment retries retain their idempotency key. Amounts are entered in rupees and sent in paise.</p>
+        {button('Record payment',async()=>{const rupees=Number(paymentAmount);const amount=Math.round(rupees*100);if(!Number.isFinite(rupees)||!Number.isSafeInteger(amount)||amount<=0)throw new Error('Enter a valid payment amount greater than ₹0.');const balance=selectedInvoice.total-selectedInvoice.amountPaid;if(amount>balance)throw new Error('Payment cannot exceed the outstanding balance.');if(!window.confirm('Record '+formatINR(amount)+' against invoice '+selectedInvoice.id.slice(0,8)+'? Outstanding after payment will be '+formatINR(balance-amount)+'.'))return {cancelled:true};const key=paymentIdempotencyKey??crypto.randomUUID();setPaymentIdempotencyKey(key);try{const updatedPayment=await garageApi.recordInvoicePayment(garageId!,selectedInvoice.id,key,{amount,method:paymentMethod,reference:paymentReference.trim()||undefined});setPaymentIdempotencyKey(null);setPaymentOutcomeUnknown(false);setPaymentAmount('');setPaymentReference('');await selectInvoice(selectedInvoice);await refreshOperationalLists();return updatedPayment}catch(error){setPaymentOutcomeUnknown(true);throw new Error('Payment outcome could not be confirmed. Do not create a new payment. Retry only with the same request and retained idempotency key.')}},!Number.isFinite(Number(paymentAmount))||Number(paymentAmount)<=0||!Number.isSafeInteger(Math.round(Number(paymentAmount)*100))||Math.round(Number(paymentAmount)*100)>selectedInvoice.total-selectedInvoice.amountPaid||!['ISSUED','PARTIALLY_PAID'].includes(selectedInvoice.status))}
+        <p className="workflow-hint">Amounts are entered in rupees and sent in paise. A retry after a network error reuses the same idempotency key.</p>{paymentOutcomeUnknown&&<div className="api-banner api-banner-error" role="alert">Payment outcome unknown. Do not start another payment. Retry only with the same amount, method and reference.</div>}
       </div>}
     </section>}
   </>
