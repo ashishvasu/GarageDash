@@ -150,8 +150,16 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, 0, 20)
         setBookingPage(page.number ?? page.page ?? 0); setBookingHasMore(page.hasNext ?? !page.last)
         return Promise.all(page.content.map(async booking => {
-          const customer = customers.find(row => row.id === booking.customerId)
-          return { id: booking.id, title: customer?.name || 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }
+          try {
+            const [customer, vehicles] = await Promise.all([
+              garageApi.customer(garageId, booking.customerId),
+              garageApi.vehicles(garageId, booking.customerId),
+            ])
+            const vehicle = vehicles.find(row => row.id === booking.vehicleId)
+            return { id: booking.id, title: customer.name, subtitle: [vehicle?.registrationNumber, ...booking.serviceTypes, new Date(booking.startTime).toLocaleString('en-IN')].filter(Boolean).join(' · '), detail: vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(' ') : 'Vehicle details unavailable', status: booking.status }
+          } catch {
+            return { id: booking.id, title: 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Customer or vehicle details unavailable', status: booking.status }
+          }
         }))
       }
       if (section === 'Staff') {
