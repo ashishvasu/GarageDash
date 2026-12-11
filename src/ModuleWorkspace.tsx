@@ -35,6 +35,10 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   const [selected, setSelected] = useState<RecordItem | null>(null)
   const [creating, setCreating] = useState(false)
   const [liveRecords, setLiveRecords] = useState<RecordItem[] | null>(null)
+  const [inventoryPage, setInventoryPage] = useState(0)
+  const [inventoryHasMore, setInventoryHasMore] = useState(false)
+  const [bookingPage, setBookingPage] = useState(0)
+  const [bookingHasMore, setBookingHasMore] = useState(false)
   const [nextJobCardPage, setNextJobCardPage] = useState(1)
   const [jobCardsHaveMore, setJobCardsHaveMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -95,7 +99,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   const [stockAdjustmentQuantity, setStockAdjustmentQuantity] = useState('1')
   const [stockAdjustmentType, setStockAdjustmentType] = useState<'PURCHASE'|'ADJUSTMENT_IN'|'ADJUSTMENT_OUT'|'RETURN'>('PURCHASE')
   const [stockAdjustmentNote, setStockAdjustmentNote] = useState('')
-  const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff']
+  const liveSections = ['Job Cards', 'Customers', 'Vehicles', 'Inventory', 'Staff', 'Bookings']
 
   useEffect(() => {
     if (!createSignal || !['Bookings', 'Job Cards', 'Customers'].includes(section)) return
@@ -106,6 +110,8 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     let cancelled = false
     setLiveRecords(null)
     setNextJobCardPage(1); setJobCardsHaveMore(false)
+    setInventoryPage(0); setInventoryHasMore(false); setBookingPage(0); setBookingHasMore(false)
+    setSelected(null); setDetailJob(null); setBookingRecord(null); setBookingCustomer(null); setBookingVehicle(null); setCreating(false)
     setError('')
     if (!garageId || !liveSections.includes(section)) return
     setLoading(true)
@@ -124,8 +130,17 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         return vehicles.map(vehicle => ({ id: vehicle.id, customerId: customer.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' }))
       }
       if (section === 'Inventory') {
-        const rows = await garageApi.inventory(garageId)
-        return rows.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
+        const page = await garageApi.inventory(garageId, 0, 20)
+        setInventoryPage(page.page); setInventoryHasMore(page.hasNext)
+        return page.content.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
+      }
+      if (section === 'Bookings') {
+        const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, 0, 20)
+        setBookingPage(page.page); setBookingHasMore(page.hasNext)
+        return Promise.all(page.content.map(async booking => {
+          const customer = customers.find(row => row.id === booking.customerId)
+          return { id: booking.id, title: customer?.name || 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }
+        }))
       }
       if (section === 'Staff') {
         const rows = await garageApi.staff(garageId)
@@ -140,7 +155,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load records') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [section, garageId, vehicleCustomerFilter])
+  }, [section, garageId, vehicleCustomerFilter, filter])
 
 
   useEffect(() => {
@@ -170,7 +185,8 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   useEffect(() => {
     let cancelled = false
     setBookingSlots([]); setSelectedSlot('')
-    if (!garageId || section !== 'Bookings' || !bookingDate || selectedServiceTypes.length === 0 || bookingServices.length === 0) return
+    if (!garageId || section !== 'Bookings' || !bookingDate) { setSlotsLoading(false); return }
+    if (selectedServiceTypes.length === 0 || bookingServices.length === 0) { setSlotsLoading(false); return }
     setSlotsLoading(true)
     garageApi.availability(garageId, bookingDate, selectedServiceTypes).then(rows => { if (!cancelled) setBookingSlots(rows) })
       .catch(reason => { if (!cancelled) setMutationError(reason instanceof Error ? reason.message : 'Unable to load availability') })
