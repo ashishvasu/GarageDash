@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { garageApi, type Garage, type JwtClaims, type DashboardSummary, type DashboardJobCard, type StockItem } from './api'
+import { garageApi, type Garage, type JwtClaims, type DashboardSummary, type DashboardJobCard, type DashboardBooking, type StockItem } from './api'
 import ModuleWorkspace from './ModuleWorkspace'
 import OperationsWorkspace from './OperationsWorkspace'
 import { BrandLogo } from './brand'
@@ -39,23 +39,27 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [dashboardError, setDashboardError] = useState('')
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary | null>(null)
   const [dashboardJobs, setDashboardJobs] = useState<DashboardJobCard[]>([])
+  const [dashboardBookings, setDashboardBookings] = useState<DashboardBooking[]>([])
   const [dashboardInventory, setDashboardInventory] = useState<StockItem[]>([])
   useEffect(() => {
     let cancelled = false
-    setDashboardSummary(null); setDashboardJobs([]); setDashboardInventory([])
+    setDashboardSummary(null); setDashboardJobs([]); setDashboardBookings([]); setDashboardInventory([])
     if (!garageId) { setDashboardLoading(false); return }
     setDashboardLoading(true); setDashboardError('')
     Promise.allSettled([
       garageApi.dashboardSummary(garageId),
       garageApi.dashboardRecentJobCards(garageId, 8),
+      garageApi.dashboardRecentBookings(garageId, 8),
       garageApi.lowStock(garageId),
-    ]).then(([summaryResult, jobsResult, inventoryResult]) => {
+    ]).then(([summaryResult, jobsResult, bookingsResult, inventoryResult]) => {
       if (cancelled) return
       const failures: string[] = []
       if (summaryResult.status === 'fulfilled') setDashboardSummary(summaryResult.value)
       else failures.push('Dashboard summary is unavailable')
       if (jobsResult.status === 'fulfilled') setDashboardJobs(jobsResult.value.jobCards ?? [])
       else failures.push('Recent job cards are unavailable')
+      if (bookingsResult.status === 'fulfilled') setDashboardBookings(bookingsResult.value.bookings ?? [])
+      else failures.push('Recent bookings are unavailable')
       if (inventoryResult.status === 'fulfilled') setDashboardInventory(inventoryResult.value)
       else failures.push('Inventory watch is unavailable')
       setDashboardError(failures.join('. '))
@@ -201,6 +205,14 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             {dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).slice(0,5).map(item => <Attention key={item.id} icon={Package} title={item.name} detail={item.quantityOnHand + ' units remaining · reorder at ' + item.reorderLevel} action="View stock" onClick={() => setActive('Inventory')}/>)}
             {!dashboardLoading && dashboardInventory.length === 0 && <div className="empty-state">No low-stock items reported by the backend.</div>}
           </div>
+        </section>
+        <section className="panel" style={{padding:20,marginTop:20}}>
+          <div className="panel-header"><div><h2>Upcoming bookings</h2><p>Recent appointments from the live booking schedule</p></div><button className="text-action" onClick={() => setActive('Bookings')}>Open booking desk <ArrowRight size={15}/></button></div>
+          {dashboardLoading ? <div className="empty-state">Loading bookings…</div> : dashboardBookings.length === 0 ? <div className="empty-state">No recent bookings returned by the backend.</div> :
+            <div className="job-list">{dashboardBookings.map(booking => <div className="job-item" key={booking.id}>
+              <div className="job-icon violet"><CalendarDays size={18}/></div>
+              <div className="job-main"><div className="job-title"><b>{booking.vehicleRegistration || 'Vehicle'}</b><span>{booking.status.replaceAll('_',' ')}</span></div><small>{booking.customerName} · {booking.serviceType} · {new Date(booking.startTime).toLocaleString('en-IN')}</small></div>
+            </div>)}</div>}
         </section>
         <section className="panel dashboard-readiness" style={{padding:20,marginTop:20}}>
           <div className="panel-header"><div><h2>More operational visibility</h2><p>Live operational signals from the garage dashboard API. Some sections may be unavailable when your role lacks reporting access.</p></div></div>
