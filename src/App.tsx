@@ -4,7 +4,7 @@ import ModuleWorkspace from './ModuleWorkspace'
 import OperationsWorkspace from './OperationsWorkspace'
 import { BrandLogo } from './brand'
 import {
-  Activity, ArrowRight, ArrowUpRight, Bell, CalendarDays,
+  Activity, ArrowRight, ArrowUpRight, CalendarDays,
   CarFront, ChevronDown, ChevronRight, CircleHelp, ClipboardCheck,
   Clock3, Gauge, LayoutDashboard, Menu,
   Package, Plus, Search, Settings, ShieldCheck, Users, Wrench,
@@ -100,7 +100,9 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [createSignal, setCreateSignal] = useState(0)
   const todayLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date()).toUpperCase()
 
-  const pageTitle = active === 'Dashboard' ? `Good morning${garage?.name ? '' : ''}` : active
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const pageTitle = active === 'Dashboard' ? greeting : active
 
 
   const sidebar = (
@@ -153,8 +155,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         </div>
         <div className="topbar-actions">
           <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search anything..." /><kbd>⌘ K</kbd></label>
-          <button className="icon-btn notification-btn" aria-label="Notifications"><Bell size={19}/><i/></button>
-          
+
         </div>
       </header>
 
@@ -181,7 +182,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         {active === 'Dashboard' ? <>
         {dashboardError && <div className="api-banner api-banner-error">{dashboardError}</div>}
         <section className="metric-grid">
-          <Metric title="Job cards" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.totalJobCards) : '—'} change="Today" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
+          <Metric title="Job cards" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.totalJobCards) : '—'} change="All time" detail="all statuses" icon={Wrench} tint="violet" trend="flat"/>
           <Metric title="Active job cards" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.activeJobCards) : '—'} change="Live API" detail="open, in progress & ready" icon={ClipboardCheck} tint="blue" trend="flat"/>
           <Metric title="Today's bookings" value={dashboardLoading ? '…' : dashboardSummary ? String(dashboardSummary.todaysBookings) : '—'} change="Live API" detail={dashboardSummary ? dashboardSummary.pendingBookingRequests + ' requests pending' : 'Summary unavailable'} icon={Users} tint="green" trend="flat"/>
           <Metric title="Outstanding payments" value={dashboardLoading ? '…' : dashboardSummary ? formatINR(dashboardSummary.outstandingPayments) : '—'} change="Live API" detail={dashboardSummary ? dashboardSummary.pendingInvoices + ' pending invoices' : 'Summary unavailable'} icon={Wallet} tint="amber" trend="flat"/>
