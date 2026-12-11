@@ -287,11 +287,11 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
           <span className="ops-record-main"><b>Invoice {invoice.id.slice(0,8)}</b><small>Job card {invoice.jobCardId.slice(0,8)} · {new Date(invoice.createdAt).toLocaleDateString('en-IN')}</small></span><span className={'ops-status '+invoice.status.toLowerCase().replaceAll('_','-')}>{invoice.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(invoice.total)}</b>
         </button>)}</div>}
     </section>
-    <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
+    {section==='Invoices' && <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
       <label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue||'Workshop service'}</option>)}</select></label>
       {field('Invoice notes',notes,setNotes)}
       {button('Create draft invoice',async()=>{const created=await garageApi.createInvoice(garageId!,jobCardId,notes);setSelectedInvoice(created);setResourceId(created.id);await refreshOperationalLists();return created},!jobCardId)}
-    </section>
+    </section>}
     {selectedInvoice && <section className="panel workflow-panel"><div className="ops-section-heading"><div><h2>Invoice {selectedInvoice.id.slice(0,8)}</h2><p>Job card {selectedInvoice.jobCardId.slice(0,8)} · Created {new Date(selectedInvoice.createdAt).toLocaleString('en-IN')}</p></div><span className={'ops-status '+selectedInvoice.status.toLowerCase().replaceAll('_','-')}>{selectedInvoice.status.replaceAll('_',' ')}</span></div>
       <div className="ops-financial-grid"><div><small>Invoice total</small><b>{formatINR(selectedInvoice.total)}</b></div><div><small>Paid</small><b>{formatINR(selectedInvoice.amountPaid)}</b></div><div><small>Balance due</small><b>{formatINR(Math.max(0,selectedInvoice.total-selectedInvoice.amountPaid))}</b></div></div>
       <div className="ops-breakdown"><span>Subtotal <b>{formatINR(selectedInvoice.subtotal)}</b></span><span>Discount <b>{formatINR(selectedInvoice.discount)}</b></span><span>Tax <b>{formatINR(selectedInvoice.tax)}</b></span><span>Pickup & drop <b>{formatINR(selectedInvoice.pickupDropCharges)}</b></span></div>
