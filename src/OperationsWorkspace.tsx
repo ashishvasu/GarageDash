@@ -90,16 +90,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     finally { setBusy(false) }
   }
   const submit = (fn: () => Promise<unknown>, label: string) => (event: FormEvent) => { event.preventDefault(); void run(label, fn) }
-  const recordPayment = async () => {
-    const key = paymentIdempotencyKey ?? crypto.randomUUID()
-    setPaymentIdempotencyKey(key)
-    const succeeded = await run('Payment recording', () => garageApi.recordInvoicePayment(garageId!, resourceId, key, { amount: Number(paymentAmount), method: paymentMethod, reference: paymentReference || undefined }))
-    if (succeeded) setPaymentIdempotencyKey(null)
-  }
   const field = (label: string, value: string, set: (v: string) => void, type = 'text') => <label className="module-field">{label}<input type={type} value={value} onChange={e => set(e.target.value)} /></label>
   const select = <T extends string,>(label: string, value: T, set: (v: T) => void, values: readonly T[]) => <label className="module-field">{label}<select value={value} onChange={e => set(e.target.value as T)}>{values.map(v => <option key={v} value={v}>{v.replaceAll('_',' ')}</option>)}</select></label>
   const button = (label: string, action: () => Promise<unknown>, disabled = false) => <button type="button" className="button button-secondary" disabled={busy || disabled} onClick={() => void run(label, action)}>{label}</button>
-  const idFields = <>{field('Job card ID', jobCardId, setJobCardId)}{field('Resource ID', resourceId, setResourceId)}{field('Item ID (when needed)', itemId, setItemId)}</>
 
   useEffect(() => {
     setOtpVerified(false)
