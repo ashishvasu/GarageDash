@@ -81,6 +81,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [workOrderRows, setWorkOrderRows] = useState<WorkOrder[]>([])
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null)
   const [listLoading, setListLoading] = useState(false)
+  const [operationalPage, setOperationalPage] = useState(0)
+  const [operationalTotalPages, setOperationalTotalPages] = useState(0)
   const [listError, setListError] = useState('')
   const invoiceRequestId = useRef(0)
   const workOrderRequestId = useRef(0)
@@ -122,6 +124,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setError('')
     setMessage('')
     setListError('')
+    setOperationalPage(0)
+    setOperationalTotalPages(0)
   }, [garageId])
 
   useEffect(() => {
@@ -161,18 +165,20 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     const statuses: JobCard['status'][] = ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED']
     Promise.allSettled([
       garageApi.jobCards(garageId, statuses, 0, 100),
-      section === 'Work Orders' ? garageApi.workOrders(garageId, undefined, 0, 50) : garageApi.invoices(garageId, undefined, 0, 50),
+      section === 'Work Orders' ? garageApi.workOrders(garageId, undefined, operationalPage, 20) : garageApi.invoices(garageId, undefined, operationalPage, 20),
     ]).then(([jobs, resources]) => {
       if (cancelled) return
       if (jobs.status === 'fulfilled') setJobCardOptions(jobs.value.content)
       else setListError('Job card options could not be loaded. Check your job-card permissions.')
       if (resources.status === 'fulfilled') {
-        if (section === 'Work Orders') setWorkOrderRows((resources.value as {content:WorkOrder[]}).content)
-        else setInvoiceRows((resources.value as {content:Invoice[]}).content)
+        const pageResult = resources.value as {content:WorkOrder[] | Invoice[]; totalPages?:number; last?:boolean}
+        setOperationalTotalPages(pageResult.totalPages ?? (pageResult.last ? operationalPage + 1 : operationalPage + 1))
+        if (section === 'Work Orders') setWorkOrderRows(pageResult.content as WorkOrder[])
+        else setInvoiceRows(pageResult.content as Invoice[])
       } else setListError('The ' + section.toLowerCase() + ' list could not be loaded. Check your permissions and billing capability.')
     }).finally(() => { if (!cancelled) setListLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section])
+  }, [garageId, section, operationalPage])
 
   const selectInvoice = async (invoice: Invoice) => {
     if (!garageId) return
@@ -216,13 +222,17 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const refreshOperationalLists = async () => {
     if (!garageId) return
     if (section === 'Work Orders') {
-      const page = await garageApi.workOrders(garageId, undefined, 0, 50)
+      const page = await garageApi.workOrders(garageId, undefined, operationalPage, 20)
       setWorkOrderRows(page.content)
+      setOperationalTotalPages(page.totalPages)
     } else {
-      const page = await garageApi.invoices(garageId, undefined, 0, 50)
+      const page = await garageApi.invoices(garageId, undefined, operationalPage, 20)
       setInvoiceRows(page.content)
+      setOperationalTotalPages(page.totalPages)
     }
   }
+
+  const pagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || operationalPage <= 0} onClick={() => setOperationalPage(page => Math.max(0, page - 1))}>Previous</button><span>Page {operationalPage + 1}{operationalTotalPages > 0 ? ` of ${operationalTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || operationalTotalPages === 0 || operationalPage + 1 >= operationalTotalPages} onClick={() => setOperationalPage(page => page + 1)}>Next</button></div>
 
   const titleMap: Record<string,string> = {
     'Quotes & Estimates':'Estimates and quotes','Work Orders':'Work orders','Invoices':'Invoices',
@@ -261,7 +271,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {listLoading ? <div className="ops-empty">Loading work orders…</div> : workOrderRows.length === 0 ? <div className="ops-empty">No work orders found. Create one from an active job card below.</div> :
         <div className="ops-record-list">{workOrderRows.map(order=><button type="button" className={'ops-record '+(selectedWorkOrder?.id===order.id?'selected':'')} key={order.id} onClick={()=>void selectWorkOrder(order)}>
           <span className="ops-record-main"><b>{order.id.slice(0,8)}</b><small>Job card {order.jobCardId.slice(0,8)} · {order.items.length} line items</small></span><span className={'ops-status '+order.status.toLowerCase().replaceAll('_','-')}>{order.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(order.items.reduce((sum,item)=>sum+item.unitPrice*item.plannedQuantity-item.discount+item.tax,0))}</b>
-        </button>)}</div>}
+        </button>)}</div>}{!listLoading && operationalTotalPages > 1 && pagination}
     </section>
     <section className="panel workflow-panel"><h2>Create work order</h2><p>Start from an existing job card. No IDs need to be copied from another screen.</p>
       <label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue || 'Service work'}</option>)}</select></label>
@@ -285,7 +295,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {listLoading ? <div className="ops-empty">Loading invoices…</div> : invoiceRows.length===0 ? <div className="ops-empty">No invoices found for this garage.</div> :
         <div className="ops-record-list">{invoiceRows.map(invoice=><button type="button" className={'ops-record '+(selectedInvoice?.id===invoice.id?'selected':'')} key={invoice.id} onClick={()=>void selectInvoice(invoice)}>
           <span className="ops-record-main"><b>Invoice {invoice.id.slice(0,8)}</b><small>Job card {invoice.jobCardId.slice(0,8)} · {new Date(invoice.createdAt).toLocaleDateString('en-IN')}</small></span><span className={'ops-status '+invoice.status.toLowerCase().replaceAll('_','-')}>{invoice.status.replaceAll('_',' ')}</span><b className="ops-record-total">{formatINR(invoice.total)}</b>
-        </button>)}</div>}
+        </button>)}</div>}{!listLoading && operationalTotalPages > 1 && pagination}
     </section>
     {section==='Invoices' && <section className="panel workflow-panel"><h2>Create invoice</h2><p>Choose a job card and create its invoice. Totals and tax are calculated by the backend.</p>
       <label className="module-field">Job card<select value={jobCardId} onChange={e=>setJobCardId(e.target.value)}><option value="">Choose a job card</option>{jobCardOptions.map(job=><option key={job.id} value={job.id}>{job.id.slice(0,8)} · {job.status.replaceAll('_',' ')} · {job.reportedIssue||'Workshop service'}</option>)}</select></label>
