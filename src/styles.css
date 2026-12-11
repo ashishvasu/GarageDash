@@ -146,3 +146,27 @@
 .workflow-row span, .workflow-row small { color: #778397; display: block; }
 .workflow-row button { border: 0; color: #3977d5; background: transparent; cursor: pointer; }
 @media (max-width: 700px) { .workflow-panel form, .workflow-grid { grid-template-columns: 1fr; } .workflow-panel form .module-field:first-child { grid-column: auto; } }
+
+
+/* Booking desk and customer/vehicle context */
+.booking-detail-card { margin-top: 18px; padding: 18px; border: 1px solid #e8edf4; border-radius: 12px; background: #fbfcfe; }
+.booking-detail-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; padding-bottom:14px; border-bottom:1px solid #edf0f4; }
+.booking-detail-heading small, .booking-context-grid small { display:block; color:#98a4b4; font-size:9px; letter-spacing:.7px; font-weight:700; margin-bottom:5px; }
+.booking-detail-heading b { display:block; color:#344258; font-size:11px; overflow-wrap:anywhere; }
+.booking-context-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; padding:16px 0; }
+.booking-context-grid > div { min-width:0; }
+.booking-context-grid b { display:block; color:#344258; font-size:12px; overflow-wrap:anywhere; }
+.booking-context-grid span { display:block; color:#8996a8; font-size:10px; margin-top:4px; }
+.booking-customer-note { margin:0 0 14px; padding:10px 12px; border-radius:8px; background:#f3f6fa; color:#617087; font-size:11px; }
+.booking-service-picker { margin:10px 0; }
+.booking-service-picker > span { display:block; margin-bottom:8px; color:#526177; font-size:11px; font-weight:650; }
+.booking-service-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.booking-service-option { display:flex; align-items:flex-start; gap:9px; padding:10px; border:1px solid #e7ecf3; border-radius:9px; background:#fff; cursor:pointer; }
+.booking-service-option:has(input:checked) { border-color:#8db4fa; background:#f5f8ff; }
+.booking-service-option input { margin:2px 0 0; accent-color:#3978ed; }
+.booking-service-option b { display:block; color:#344258; font-size:11px; }
+.booking-service-option small { display:block; margin-top:4px; color:#8c99aa; font-size:9px; }
+.booking-field-hint { display:block; margin-top:7px; color:#8d99aa; font-size:10px; }
+.dashboard-readiness .shortcut-card { position:relative; text-align:left; cursor:pointer; }
+.dashboard-readiness .shortcut-card > svg { position:absolute; right:14px; top:17px; color:#8a9bb2; }
+@media(max-width:700px) { .booking-context-grid,.booking-service-options { grid-template-columns:1fr; } .booking-detail-heading { align-items:flex-start; flex-direction:column; } }
