@@ -17,33 +17,44 @@ This document defines the frontend product work required to turn GarageDash into
 - Use garage-local time for appointment and reporting views once the garage timezone contract is available.
 - Collection pages must use backend pagination/filtering. Never load all records to create a client-side report.
 
-## Current work started
+## Implemented in this branch (2026-12-11)
+
+### Dashboard and reporting
+- Dashboard KPIs now use the backend dashboard summary rather than totals inferred from incomplete client-side lists.
+- Recent job cards, recent bookings and low-stock alerts use dedicated backend read endpoints.
+- Dashboard widgets load independently so one forbidden or failed request does not blank the rest of the dashboard.
+- Reports show server-calculated revenue, collections, outstanding balance, invoice counts and active job cards for the last 30 calendar days.
+- Financial values are converted from paise to INR at the UI boundary.
 
 ### Booking desk
+- Added the paginated garage booking collection to the booking desk with status filtering and load-more pagination.
+- Booking details retain customer, vehicle, appointment, service and booking-source context.
+- Front-desk booking creation supports multiple service types and recalculates availability for the selected combination.
+- Lifecycle-aware status and reschedule actions are shown; cancellation and no-show actions require confirmation.
+- Booking-to-job-card conversion is available from the booking detail.
 
-- Improved booking lookup result with customer, vehicle, appointment, service and booking-source context.
-- Added multi-service selection to front-desk booking creation; availability is recalculated for the selected service combination.
-- Added lifecycle-aware rescheduling controls and kept terminal booking states from showing a reschedule form.
-- Connected the dashboard Quick action menu to open create flows for booking, job card and customer.
-- Added an explicit product explanation that the garage-wide booking schedule depends on the backend collection API.
-- No fake booking rows or summary metrics are shown.
+### Inventory and customers
+- Inventory reads use the backend Spring Page response, with pagination and the dedicated low-stock endpoint for dashboard alerts.
+- Customer search uses the backend name or phone filters and supports paginated loading.
+- Garage membership switching is supported when the authenticated user belongs to multiple garages; workspace state is keyed to the active garage.
 
-### Dashboard
-
-- Replaced the generic “Not connected to backend yet” panel with actionable links into booking and invoice workflows.
-- Removed the inaccurate static “All systems operational” footer text; it now reflects current dashboard sync/backend state.
+### Operational safety and accessibility
+- Payment retries reuse the same idempotency key until a successful response; a new key is used for the next deliberate payment.
+- Transfer proof is gated behind OTP verification for the matching transfer and proof purpose.
+- Capacity and working-hour controls no longer display guessed defaults because the backend currently has no read endpoints for those saved values.
+- Destructive membership and financial actions have confirmation prompts.
+- Detail drawers expose dialog semantics and close on Escape. The inactive notification control was removed rather than presenting a non-functional action.
 
 ## UI work required by module
 
 ### 1. Dashboard
 
-Required backend contracts:
-- Garage dashboard summary with a selected date/range.
-- Today's and upcoming booking summaries.
-- Job-card counts by status and recent job cards.
-- Customer and vehicle counts with explicit total semantics.
-- Low-stock summary.
-- Revenue collected vs invoice value vs outstanding balance, each with documented definitions.
+Available backend contracts:
+- Dashboard summary for a selected date.
+- Recent booking and recent job-card summaries.
+- Low-stock inventory collection.
+- Revenue summary for a date range, including total revenue, collections, outstanding balance and invoice counts.
+- Summary and revenue endpoints require REPORT_VIEW permission.
 
 UI deliverables:
 - Operational KPI row with clear period and last-updated time.
@@ -57,11 +68,13 @@ UI deliverables:
 
 ### 2. Bookings
 
-Required backend contracts:
-- Paginated garage booking collection with date/status/customer/vehicle/service/source filters.
-- Booking summary endpoint.
-- Booking detail enriched with customer and vehicle display fields, or stable IDs with supported detail APIs.
-- Existing create, status, reschedule and booking-to-job-card actions.
+Available backend contracts:
+- Paginated garage booking collection with status filter.
+- Booking detail by ID plus supported customer and vehicle detail APIs.
+- Create, status, reschedule and booking-to-job-card actions.
+Remaining gaps:
+- Date, customer, vehicle, service and source filters are not exposed by the collection endpoint.
+- Calendar/day-week views and query-state persistence remain UI work.
 
 UI deliverables:
 - Day/week schedule and list views.
@@ -88,11 +101,12 @@ UI deliverables:
 
 ### 4. Customers and vehicles
 
-Required backend contracts:
-- Paginated customer list and customer detail.
-- Customer vehicles and vehicle detail/history.
-- Customer booking/job-card/invoice history where authorized.
-- Search by phone, name, registration number and supported identifiers.
+Available backend contracts:
+- Customer collection search by name or phone, paged using page and size parameters.
+- Customer detail, customer vehicles, vehicle detail and service history.
+Remaining gaps:
+- Customer collection currently returns a list rather than page metadata; the UI uses page-size continuation.
+- Registration-number search and richer customer history still need supported APIs.
 
 UI deliverables:
 - Customer profile with contact details and visit history.
@@ -157,10 +171,10 @@ UI deliverables:
 
 ### 9. Inventory
 
-Required backend contracts:
-- Paginated stock list, item detail and movements.
-- Low-stock summary.
-- Stock adjustment and work-order/job-card consumption responses.
+Available backend contracts:
+- Paginated stock list, low-stock list, stock movements, adjustment and job-card consumption.
+Remaining gaps:
+- A dedicated inventory item detail endpoint is not exposed.
 
 UI deliverables:
 - Searchable stock catalogue.
@@ -264,9 +278,10 @@ For each module, do not mark it complete until:
 
 ## Current backend-dependent blockers
 
-The frontend must not invent endpoints for these. Re-check backend source after the backend implementation lands:
-- Garage-wide booking collection and booking summary.
-- Dashboard aggregates.
-- Collection/detail APIs for work orders, quotes, invoices, payments and vehicle transfers.
-- Read APIs for saved configuration values.
-- Report/analytics APIs.
+The following are still not implemented in the frontend because the current backend does not expose the required read contracts or the workflow needs a richer UI:
+- Date/customer/vehicle/service/source filters for the garage booking collection.
+- Garage-wide collections and detail/search APIs for work orders, quotes, invoices and payments.
+- Garage-wide transfer collection, transfer status history and saved pickup/drop pricing retrieval.
+- Read APIs for saved capacity and working-hour values; keep these controls explicit and never prefill guessed values.
+- Detailed analytics for service mix, technician productivity, inventory usage, booking conversion and no-show trends.
+- Effective permission/capability-driven navigation and full role-specific action visibility.
