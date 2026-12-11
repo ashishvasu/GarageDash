@@ -149,18 +149,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       if (section === 'Bookings') {
         const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, 0, 20)
         setBookingPage(page.number ?? page.page ?? 0); setBookingHasMore(page.hasNext ?? !page.last)
-        return Promise.all(page.content.map(async booking => {
-          try {
-            const [customer, vehicles] = await Promise.all([
-              garageApi.customer(garageId, booking.customerId),
-              garageApi.vehicles(garageId, booking.customerId),
-            ])
-            const vehicle = vehicles.find(row => row.id === booking.vehicleId)
-            return { id: booking.id, title: customer.name, subtitle: [vehicle?.registrationNumber, ...booking.serviceTypes, new Date(booking.startTime).toLocaleString('en-IN')].filter(Boolean).join(' · '), detail: vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(' ') : 'Vehicle details unavailable', status: booking.status }
-          } catch {
-            return { id: booking.id, title: 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Customer or vehicle details unavailable', status: booking.status }
-          }
-        }))
+        return mapBookingRecords(page.content, garageId)
       }
       if (section === 'Staff') {
         const rows = await garageApi.staff(garageId)
@@ -213,6 +202,34 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       .finally(() => { if (!cancelled) setSlotsLoading(false) })
     return () => { cancelled = true }
   }, [garageId, section, bookingDate, bookingServices, selectedServiceTypes])
+
+  async function mapBookingRecords(bookings: Booking[], selectedGarageId: string): Promise<RecordItem[]> {
+    const customerIds = [...new Set(bookings.map(booking => booking.customerId))]
+    const contexts = await Promise.all(customerIds.map(async customerId => {
+      try {
+        const [customer, customerVehicles] = await Promise.all([
+          garageApi.customer(selectedGarageId, customerId),
+          garageApi.vehicles(selectedGarageId, customerId),
+        ])
+        return { customerId, customer, vehicles: customerVehicles }
+      } catch {
+        return { customerId, customer: null, vehicles: [] as Vehicle[] }
+      }
+    }))
+    const customersById = new Map(contexts.map(context => [context.customerId, context.customer]))
+    const vehiclesById = new Map(contexts.flatMap(context => context.vehicles.map(vehicle => [vehicle.id, vehicle] as const)))
+    return bookings.map(booking => {
+      const customer = customersById.get(booking.customerId)
+      const vehicle = vehiclesById.get(booking.vehicleId)
+      return {
+        id: booking.id,
+        title: customer?.name || 'Booking ' + booking.id.slice(0, 8),
+        subtitle: [vehicle?.registrationNumber, ...booking.serviceTypes, new Date(booking.startTime).toLocaleString('en-IN')].filter(Boolean).join(' · '),
+        detail: vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(' ') : 'Customer or vehicle details unavailable',
+        status: booking.status,
+      }
+    })
+  }
 
   async function submitBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -382,7 +399,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         setCustomerPage(page => page + 1); setCustomerHasMore(rows.length === 20)
       } else if (section === 'Bookings' && bookingHasMore) {
         const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, bookingPage + 1, 20)
-        const rows = page.content.map(booking => ({ id: booking.id, title: 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Customer ' + booking.customerId.slice(0, 8) + ' · Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }))
+        const rows = await mapBookingRecords(page.content, garageId)
         setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
         setBookingPage(page.number ?? page.page ?? 0); setBookingHasMore(page.hasNext ?? !page.last)
       }
