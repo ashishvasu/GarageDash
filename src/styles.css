@@ -229,3 +229,15 @@
 .ops-pagination button{border:1px solid #e2e8f0;border-radius:7px;background:#fff;padding:7px 11px;color:#40516a;font-size:10px;font-weight:650;cursor:pointer}
 .ops-pagination button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.ops-complete-item{grid-template-columns:1fr}.ops-pagination{justify-content:center}}
+
+
+/* Operational workflow refinements */
+.ops-register-tools{display:flex;align-items:center;gap:10px}
+.ops-register-filter{min-width:150px;margin:0}
+.ops-register-filter select{min-width:150px}
+.ops-picker-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #e5ebf3;border-radius:9px;background:#f8faff;font-size:11px;color:#344258}
+.ops-picker-context span{color:#8290a5}
+.ops-picker-context button{margin-left:auto;border:0;background:transparent;color:#3978ed;font-size:11px;font-weight:650}
+.ops-job-card-picker{display:grid;gap:10px}
+.ops-job-card-picker .workflow-hint{margin:0!important}
+@media(max-width:600px){.ops-register-tools{align-items:stretch;flex-direction:column}.ops-register-filter,.ops-register-filter select{width:100%;min-width:0}.ops-picker-context{align-items:flex-start;flex-direction:column}.ops-picker-context button{margin-left:0}}
