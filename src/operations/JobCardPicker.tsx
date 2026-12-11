@@ -17,7 +17,8 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
   const [jobs, setJobs] = useState<JobCard[]>([])
   const [jobPage, setJobPage] = useState(0)
   const [jobsHaveMore, setJobsHaveMore] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [jobsLoading, setJobsLoading] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -25,14 +26,14 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
     setCustomers([]); setCustomerId(''); setVehicles([]); setVehicleId(''); setJobs([]); setJobPage(0); setJobsHaveMore(false); onChange('')
     if (!garageId) return
     const term = query.trim()
-    if (term.length < 2) { setLoading(false); setError(''); return }
-    setLoading(true); setError('')
+    if (term.length < 2) { setSearchLoading(false); setError(''); return }
+    setSearchLoading(true); setError('')
     const timer = window.setTimeout(() => {
       garageApi.customers(garageId, 0, 10, term).then(rows => {
         if (!cancelled) setCustomers(rows)
       }).catch(reason => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : 'Customer search failed.')
-      }).finally(() => { if (!cancelled) setLoading(false) })
+      }).finally(() => { if (!cancelled) setSearchLoading(false) })
     }, 250)
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [garageId, query])
@@ -41,7 +42,7 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
     let cancelled = false
     setVehicles([]); setVehicleId(''); setJobs([]); onChange('')
     if (!garageId || !customerId) return
-    setLoading(true); setError('')
+    setJobsLoading(true); setError('')
     Promise.all([
       garageApi.vehicles(garageId, customerId),
       garageApi.jobCards(garageId, ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY'], 0, 50, customerId),
@@ -53,13 +54,13 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
       setJobsHaveMore(jobPage.hasNext ?? !jobPage.last)
     }).catch(reason => {
       if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load this customer’s job cards.')
-    }).finally(() => { if (!cancelled) setLoading(false) })
+    }).finally(() => { if (!cancelled) setJobsLoading(false) })
     return () => { cancelled = true }
   }, [garageId, customerId])
 
   const loadMoreJobs = async () => {
-    if (!garageId || !customerId || loading || !jobsHaveMore) return
-    setLoading(true); setError('')
+    if (!garageId || !customerId || jobsLoading || !jobsHaveMore) return
+    setJobsLoading(true); setError('')
     try {
       const nextPage = jobPage + 1
       const result = await garageApi.jobCards(garageId, ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY'], nextPage, 50, customerId)
@@ -68,7 +69,7 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
       setJobsHaveMore(result.hasNext ?? !result.last)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to load more job cards.')
-    } finally { setLoading(false) }
+    } finally { setJobsLoading(false) }
   }
 
   const visibleJobs = jobs.filter(job => !vehicleId || job.vehicleId === vehicleId)
@@ -92,17 +93,17 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
       </select>
     </label>}
     {customerId && <label className="module-field">Job card
-      <select value={value} onChange={event => onChange(event.target.value)} disabled={loading || visibleJobs.length === 0}>
-        <option value="">{loading ? 'Loading job cards…' : visibleJobs.length ? 'Choose a job card' : 'No eligible job cards found'}</option>
+      <select value={value} onChange={event => onChange(event.target.value)} disabled={jobsLoading || visibleJobs.length === 0}>
+        <option value="">{jobsLoading ? 'Loading job cards…' : visibleJobs.length ? 'Choose a job card' : 'No eligible job cards found'}</option>
         {visibleJobs.map(job => {
           const vehicle = vehicles.find(row => row.id === job.vehicleId)
           return <option key={job.id} value={job.id}>{vehicle?.registrationNumber || 'Vehicle'} · {job.status.replaceAll('_',' ')} · {job.reportedIssue || serviceLabel}</option>
         })}
       </select>
     </label>}
-    {customerId && jobsHaveMore && <button type="button" className="button button-secondary" disabled={loading} onClick={() => void loadMoreJobs()}>{loading ? 'Loading…' : 'Load more job cards'}</button>}
-    {loading && <p className="workflow-hint" aria-live="polite">Searching garage records…</p>}
+    {customerId && jobsHaveMore && <button type="button" className="button button-secondary" disabled={jobsLoading} onClick={() => void loadMoreJobs()}>{jobsLoading ? 'Loading…' : 'Load more job cards'}</button>}
+    {(searchLoading || jobsLoading) && <p className="workflow-hint" aria-live="polite">{searchLoading ? 'Searching customers…' : 'Loading job cards…'}</p>}
     {error && <div className="api-banner api-banner-error" role="alert">{error}</div>}
-    {!loading && query.trim().length >= 2 && customers.length === 0 && !customerId && !error && <p className="workflow-hint">No matching customer. Try another name or phone number.</p>}
+    {!searchLoading && query.trim().length >= 2 && customers.length === 0 && !customerId && !error && <p className="workflow-hint">No matching customer. Try another name or phone number.</p>}
   </div>
 }
