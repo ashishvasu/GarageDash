@@ -277,7 +277,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     }
   }
 
-  const jobCardPagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || jobCardPage <= 0} onClick={() => setJobCardPage(page => Math.max(0, page - 1))}>Previous job cards</button><span>Page {jobCardPage + 1}{jobCardTotalPages > 0 ? ` of ${jobCardTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || jobCardTotalPages === 0 || jobCardPage + 1 >= jobCardTotalPages} onClick={() => setJobCardPage(page => page + 1)}>Next job cards</button></div>
   const pagination = <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={listLoading || operationalPage <= 0} onClick={() => setOperationalPage(page => Math.max(0, page - 1))}>Previous</button><span>Page {operationalPage + 1}{operationalTotalPages > 0 ? ` of ${operationalTotalPages}` : ''}</span><button type="button" className="button button-secondary" disabled={listLoading || operationalTotalPages === 0 || operationalPage + 1 >= operationalTotalPages} onClick={() => setOperationalPage(page => page + 1)}>Next</button></div>
 
   const titleMap: Record<string,string> = {
