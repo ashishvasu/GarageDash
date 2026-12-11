@@ -158,7 +158,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
           <div className="breadcrumb">Garage <ChevronRight size={14}/> <span>{active}</span></div>
         </div>
         <div className="topbar-actions">
-          <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search anything..." /><kbd>⌘ K</kbd></label>
+          {active === 'Customers' && <label className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search customers by name or phone…" aria-label="Search customers by name or phone" /></label>}
 
         </div>
       </header>
