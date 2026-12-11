@@ -79,11 +79,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [message, setMessage] = useState('')
   const [reportSummary, setReportSummary] = useState<DashboardSummary | null>(null)
   const [reportRevenue, setReportRevenue] = useState<DashboardRevenue | null>(null)
-  const [jobCardOptions, setJobCardOptions] = useState<JobCard[]>([])
-  const [jobCardPage, setJobCardPage] = useState(0)
-  const [jobCardTotalPages, setJobCardTotalPages] = useState(0)
-  const [jobCardCustomerFilter, setJobCardCustomerFilter] = useState('')
-  const [jobCardVehicleFilter, setJobCardVehicleFilter] = useState('')
   const [invoiceRows, setInvoiceRows] = useState<Invoice[]>([])
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [invoicePaymentsRows, setInvoicePaymentsRows] = useState<InvoicePayment[]>([])
@@ -135,7 +130,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setSelectedJobContext(null)
     setInvoiceRows([])
     setWorkOrderRows([])
-    setJobCardOptions([])
     setResourceId('')
     setJobCardId('')
     setPaymentIdempotencyKey(null)
@@ -149,10 +143,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     setListError('')
     setOperationalPage(0)
     setOperationalTotalPages(0)
-    setJobCardPage(0)
-    setJobCardTotalPages(0)
-    setJobCardCustomerFilter('')
-    setJobCardVehicleFilter('')
   }, [garageId])
 
   useEffect(() => {
@@ -205,21 +195,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     return () => { cancelled = true }
   }, [garageId, section, operationalPage, registerStatus])
 
-  useEffect(() => {
-    if (!garageId || !['Invoices','Work Orders'].includes(section)) return
-    let cancelled = false
-    const statuses: JobCard['status'][] = ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED']
-    garageApi.jobCards(garageId, statuses, jobCardPage, 20, jobCardCustomerFilter.trim() || undefined, jobCardVehicleFilter.trim() || undefined)
-      .then(page => {
-        if (cancelled) return
-        setJobCardOptions(page.content)
-        setJobCardTotalPages(page.totalPages)
-      })
-      .catch(error => {
-        if (!cancelled) setListError(error instanceof Error ? error.message : 'Job card options could not be loaded.')
-      })
-    return () => { cancelled = true }
-  }, [garageId, section, jobCardPage, jobCardCustomerFilter, jobCardVehicleFilter])
 
   const loadJobContext = async (jobId: string, selectedGarageId: string) => {
     const job = await garageApi.jobCard(selectedGarageId, jobId)
