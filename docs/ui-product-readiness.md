@@ -38,6 +38,15 @@ This document defines the frontend product work required to turn GarageDash into
 - Customer search uses the backend name or phone filters and supports paginated loading.
 - Garage membership switching is supported when the authenticated user belongs to multiple garages; workspace state is keyed to the active garage.
 
+### Staff-grade operations workspace
+- Replaced the manual invoice/payment ID console with an invoice register backed by the paginated garage invoice endpoint.
+- Invoice detail shows backend-calculated subtotal, discount, tax, pickup/drop charges, total, amount paid and balance due in INR.
+- Invoice issue/cancel actions follow the backend invoice lifecycle; payment history is shown with method, reference and timestamp.
+- Payment collection is contextual to the selected invoice, validates against the outstanding balance, accepts rupees and sends paise, and preserves idempotency keys on failed retries.
+- Replaced manual work-order ID entry with a paginated work queue and contextual work-order detail, line items, planned/actual quantities, item completion and valid lifecycle actions (start, hold, resume, complete, cancel).
+- Work orders and invoices can be created from a selected job card; the UI no longer asks staff to copy IDs between screens.
+- Stable invoice, payment and work-order DTOs are typed in the frontend API layer; raw JSON response dumps were removed from the operations workspace.
+
 ### Operational safety and accessibility
 - Payment retries reuse the same idempotency key until a successful response; a new key is used for the next deliberate payment.
 - Transfer proof is gated behind OTP verification for the matching transfer and proof purpose.
