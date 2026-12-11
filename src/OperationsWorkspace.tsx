@@ -147,18 +147,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     return () => { cancelled = true }
   }, [garageId, section])
 
-  useEffect(() => {
-    if (!garageId || !selectedInvoice || section !== 'Invoices' && section !== 'Payments') return
-    let cancelled = false
-    Promise.allSettled([garageApi.invoice(garageId, selectedInvoice.id), garageApi.invoicePayments(garageId, selectedInvoice.id)]).then(([invoice, payments]) => {
-      if (cancelled) return
-      if (invoice.status === 'fulfilled') setSelectedInvoice(invoice.value)
-      if (payments.status === 'fulfilled') setInvoicePaymentsRows(payments.value)
-      else setInvoicePaymentsRows([])
-    })
-    return () => { cancelled = true }
-  }, [garageId, selectedInvoice?.id, section, message])
-
   const selectInvoice = async (invoice: Invoice) => {
     if (!garageId) return
     setSelectedInvoice(invoice); setResourceId(invoice.id); setError(''); setMessage('')
