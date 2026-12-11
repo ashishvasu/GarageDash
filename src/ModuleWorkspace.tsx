@@ -225,11 +225,11 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     } finally { setBookingContextLoading(false) }
   }
 
-  async function lookupBooking() {
-    if (!garageId || !bookingLookupId.trim()) return
+  async function lookupBooking(reference = bookingLookupId) {
+    if (!garageId || !reference.trim()) return
     setSaving(true); setMutationError(''); setMutationMessage(''); setBookingRecord(null); setBookingCustomer(null); setBookingVehicle(null); setBookingCreatedJobCardId('')
     try {
-      const booking = await garageApi.booking(garageId, bookingLookupId.trim())
+      const booking = await garageApi.booking(garageId, reference.trim())
       setBookingRecord(booking); setBookingCreatedJobCardId('')
       await loadBookingContext(booking)
     } catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to load booking') }
@@ -249,6 +249,8 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
 
   async function changeBookingStatus(status: BookingStatus) {
     if (!garageId || !bookingRecord) return
+    if (status === 'CANCELLED' && !window.confirm('Cancel this booking? This action will update the live booking.')) return
+    if (status === 'NO_SHOW' && !window.confirm('Mark this appointment as a no-show?')) return
     setSaving(true); setMutationError(''); setMutationMessage('')
     try { const updated = await garageApi.updateBookingStatus(garageId, bookingRecord.id, status); setBookingRecord(updated); setMutationMessage('Booking status updated.') }
     catch (reason) { setMutationError(reason instanceof Error ? reason.message : 'Unable to update booking') }
@@ -344,7 +346,27 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     finally { setLoading(false) }
   }
 
+  async function loadMoreModuleRecords() {
+    if (!garageId || loading) return
+    setLoading(true); setError('')
+    try {
+      if (section === 'Inventory' && inventoryHasMore) {
+        const page = await garageApi.inventory(garageId, inventoryPage + 1, 20)
+        const rows = page.content.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
+        setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
+        setInventoryPage(page.page); setInventoryHasMore(page.hasNext)
+      } else if (section === 'Bookings' && bookingHasMore) {
+        const page = await garageApi.bookings(garageId, filter === 'All statuses' ? undefined : filter as BookingStatus, bookingPage + 1, 20)
+        const rows = page.content.map(booking => ({ id: booking.id, title: 'Booking ' + booking.id.slice(0, 8), subtitle: booking.serviceTypes.join(' · ') + ' · ' + new Date(booking.startTime).toLocaleString('en-IN'), detail: 'Customer ' + booking.customerId.slice(0, 8) + ' · Vehicle ' + booking.vehicleId.slice(0, 8), status: booking.status }))
+        setLiveRecords(current => [...(current ?? []), ...rows.filter(row => !(current ?? []).some(existing => existing.id === row.id))])
+        setBookingPage(page.page); setBookingHasMore(page.hasNext)
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to load more records') }
+    finally { setLoading(false) }
+  }
+
   async function openJobCard(record: RecordItem) {
+    if (section === 'Bookings') { setBookingLookupId(record.id); await lookupBooking(record.id); return }
     if (section === 'Vehicles' && !record.customerId) { setVehicleCustomerFilter(record.id); return }
     setSelected(record); setDetailJob(null); setVehicleHistory(null); setDetailLoading(true); setMutationError('')
     if (!garageId) { setDetailLoading(false); return }
@@ -523,7 +545,9 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   return <section className="module-workspace">
     <div className="module-intro"><div className="module-icon"><Icon size={21}/></div><div><h2>{section}</h2><p>{descriptions[section] ?? 'Review performance and operational trends for your garage.'}</p></div></div>
     {section === 'Bookings' ? <div className="panel module-list-panel">
-      <div className="module-list-header"><div><h2>Booking desk</h2><p>Create front-desk appointments, retrieve a booking and manage its lifecycle. The garage-wide schedule will be enabled when the backend collection API is available.</p></div><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }}><Plus size={16}/> Create booking</button></div>
+      <div className="module-list-header"><div><h2>Booking desk</h2><p>{loading ? 'Loading appointments…' : (liveRecords?.length ?? 0) + ' appointments on this page'} · Search and filter your garage booking queue.</p></div><div className="module-controls"><label className="module-filter"><SlidersHorizontal size={15}/><select value={filter} onChange={event=>setFilter(event.target.value)}><option>All statuses</option>{['REQUESTED','CONFIRMED','RESCHEDULED','COMPLETED','CANCELLED','NO_SHOW'].map(status=><option key={status}>{status}</option>)}</select></label><button className="button button-primary" onClick={() => { setMutationError(''); setMutationMessage(''); setCreating(true) }}><Plus size={16}/> Create booking</button></div></div>
+      <div className="module-table-scroll"><table className="module-table"><thead><tr><th>BOOKING</th><th>APPOINTMENT</th><th>SERVICES</th><th>STATUS</th><th/></tr></thead><tbody>{visible.map(record=><tr key={record.id} onClick={()=>void openJobCard(record)}><td><b className="module-record-id">{record.id.slice(0,8)}</b><small>{record.title}</small></td><td>{record.subtitle}</td><td>{record.detail}</td><td><span className={'module-status '+record.status.toLowerCase().replaceAll('_','-')}>{record.status.replaceAll('_',' ')}</span></td><td><button className="module-view" aria-label={'View booking '+record.id} onClick={event=>{event.stopPropagation();void openJobCard(record)}}><Eye size={16}/></button></td></tr>)}</tbody></table>{!loading && visible.length===0 && <div className="module-empty">{error ? 'Bookings could not be loaded.' : 'No bookings match this filter.'}</div>}</div>
+      {bookingHasMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={()=>void loadMoreModuleRecords()} disabled={loading}>{loading?'Loading…':'Load more bookings'}</button></div>}
       <div style={{padding:20}}>
         <form onSubmit={event => { event.preventDefault(); void lookupBooking() }} style={{display:'flex',gap:10,alignItems:'end',flexWrap:'wrap'}}>
           <label className="module-field" style={{flex:1,minWidth:260}}>Find booking by reference<input value={bookingLookupId} onChange={event => setBookingLookupId(event.target.value)} placeholder="Paste booking ID"/></label>
@@ -558,7 +582,8 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
           <tbody>{visible.map(record => <tr key={record.id} onClick={() => void openJobCard(record)}><td><b className="module-record-id">{record.id}</b></td><td><b className="module-record-title">{record.title}</b><small>{record.subtitle}</small></td><td>{record.detail}</td><td><span className={'module-status ' + record.status.toLowerCase().replaceAll('_','-').replaceAll(' ','-')}>{record.status.replaceAll('_',' ')}</span></td><td>{record.amount ?? '—'}</td><td><button className="module-view" aria-label={'View ' + record.id} onClick={event => {event.stopPropagation();void openJobCard(record)}}><Eye size={16}/></button></td></tr>)}</tbody>
         </table>{!loading && visible.length === 0 && <div className="module-empty"><Search size={20}/>{error ? 'Records could not be loaded.' : 'No records available.'}</div>}</div>
         {section === 'Job Cards' && jobCardsHaveMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={() => void loadMoreJobCards()} disabled={loading}>{loading ? 'Loading…' : 'Load more job cards'}</button></div>}
-        <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records' : 'records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'No backend endpoint connected'}</span></div>
+        {section === 'Inventory' && inventoryHasMore && <div style={{padding:16,textAlign:'center'}}><button className="button button-secondary" onClick={() => void loadMoreModuleRecords()} disabled={loading}>{loading ? 'Loading…' : 'Load more inventory'}</button></div>}
+        <div className="module-list-footer"><span>Showing {visible.length} of {records.length} {liveSections.includes(section) ? 'live records on loaded pages' : 'records'}</span><span>{liveSections.includes(section) ? 'Backend API' : 'No backend endpoint connected'}</span></div>
       </div>
     )}
     {(selected || creating) && <div className="module-overlay" onClick={() => {setSelected(null);setCreating(false)}}><aside className="module-drawer" onClick={event => event.stopPropagation()}>
