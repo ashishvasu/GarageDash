@@ -324,7 +324,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const matchesRegisterFilters = (row: Invoice | WorkOrder) => {
     const query = registerSearch.trim().toLowerCase()
     const searchable = [row.id, row.jobCardId, row.status].join(' ').toLowerCase()
-    const createdDate = 'createdAt' in row ? row.createdAt : row.updatedAt
+    const createdDate = row.createdAt
     const day = createdDate ? new Date(createdDate).toLocaleDateString('en-CA') : ''
     return (!query || searchable.includes(query)) && (!registerFromDate || day >= registerFromDate) && (!registerToDate || day <= registerToDate)
   }
