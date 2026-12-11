@@ -113,7 +113,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
 
   useEffect(() => {
     setOtpVerified(false)
-  }, [resourceId, otpPurpose, otp])
+  }, [resourceId, transferId, otpPurpose, otp])
 
   useEffect(() => {
     setResourceId(''); setInspectionId(''); setEstimateId(''); setQuoteId(''); setTransferId(''); setBookingId(''); setItemId(''); setServiceId(''); setJobCardId(''); setNotes('')
@@ -248,6 +248,10 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
 
   const selectInvoice = async (invoice: Invoice) => {
     if (!garageId) return
+    if (paymentOutcomeUnknown && selectedInvoice?.id !== invoice.id) {
+      setError('Resolve the pending payment outcome before switching invoices. Retry the same payment with its retained idempotency key.')
+      return
+    }
     const requestId = ++invoiceRequestId.current
     const selectedGarageId = garageId
     setSelectedInvoice(invoice)
@@ -387,7 +391,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   else if (section === 'Pickup & Drop') panel = <>
     <section className="panel workflow-panel"><h2>Vehicle transfer</h2><p>Create and manage transfers from a job card. There is no garage-wide transfer list endpoint; use the job-card lookup.</p>
       {field('Job card ID',jobCardId,setJobCardId)}{select('Transfer type',transferType,setTransferType,['PICKUP','DROP'])}{field('Address',transferAddress,setTransferAddress)}<div className="workflow-grid">{field('Latitude',transferLat,setTransferLat,'number')}{field('Longitude',transferLng,setTransferLng,'number')}{field('Distance (km)',transferDistance,setTransferDistance,'number')}{field('Scheduled at',transferSchedule,setTransferSchedule,'datetime-local')}</div>
-      <div className="workflow-actions">{button('Create transfer',()=>garageApi.createVehicleTransfer(garageId!,jobCardId,{type:transferType,addressLine:transferAddress,latitude:Number(transferLat),longitude:Number(transferLng),distanceKm:Number(transferDistance),scheduledAt:transferSchedule || undefined}),!jobCardId || !transferAddress)}{button('Load transfer',()=>garageApi.vehicleTransfer(garageId!,transferId),!transferId)}{button('List transfers for job card',()=>garageApi.transferByJobCard(garageId!,jobCardId),!jobCardId)}</div>
+      <div className="workflow-actions">{button('Create transfer',async()=>{const created=await garageApi.createVehicleTransfer(garageId!,jobCardId,{type:transferType,addressLine:transferAddress,latitude:Number(transferLat),longitude:Number(transferLng),distanceKm:Number(transferDistance),scheduledAt:transferSchedule || undefined});setTransferId((created as {id:string}).id);return created},!jobCardId || !transferAddress)}{button('Load transfer',()=>garageApi.vehicleTransfer(garageId!,transferId),!transferId)}{button('List transfers for job card',()=>garageApi.transferByJobCard(garageId!,jobCardId),!jobCardId)}</div>
       {select('Transfer status',transferStatus,setTransferStatus,transferStatuses)}{field('Driver / assigned person ID',personId,setPersonId)}
       <div className="workflow-actions">{button('Transition transfer',()=>garageApi.transitionVehicleTransfer(garageId!,transferId,{status:transferStatus,driverId:personId || undefined,odometer:odometer ? Number(odometer) : undefined,fuelLevel:fuelLevel || undefined,conditionNotes:notes || undefined}),!transferId)}{button('Assign pickup role',()=>garageApi.assignTransfer(garageId!,transferId,personId,'PICKUP'),!transferId || !personId)}{button('Assign delivery role',()=>garageApi.assignTransfer(garageId!,transferId,personId,'DELIVERY'),!transferId || !personId)}{button('Start tracking',()=>garageApi.startTransferTracking(garageId!,transferId,personId),!transferId || !personId)}{button('Stop tracking',()=>garageApi.stopTransferTracking(garageId!,transferId,personId),!transferId || !personId)}</div>
     </section>
