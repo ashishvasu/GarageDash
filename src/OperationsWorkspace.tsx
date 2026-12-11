@@ -70,7 +70,6 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [result, setResult] = useState<unknown>(null)
   const [reportSummary, setReportSummary] = useState<DashboardSummary | null>(null)
   const [reportRevenue, setReportRevenue] = useState<DashboardRevenue | null>(null)
   const [jobCardOptions, setJobCardOptions] = useState<JobCard[]>([])
@@ -85,7 +84,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const run = async (label: string, operation: () => Promise<unknown>) => {
     if (!garageId) { setError('No active garage membership is available.'); return }
     setBusy(true); setError(''); setMessage('')
-    try { const value = await operation(); setResult(value ?? { success: true }); if (value && typeof value === 'object' && !Array.isArray(value) && 'id' in value && typeof (value as {id?:unknown}).id === 'string') setResourceId((value as {id:string}).id); setMessage(label + ' completed successfully.'); return true }
+    try { const value = await operation(); if (value && typeof value === 'object' && !Array.isArray(value) && 'id' in value && typeof (value as {id?:unknown}).id === 'string') setResourceId((value as {id:string}).id); setMessage(label + ' completed successfully.'); return true }
     catch (e) { setError(e instanceof Error ? e.message : 'The backend request failed.'); return false }
     finally { setBusy(false) }
   }
