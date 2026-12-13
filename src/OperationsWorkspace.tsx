@@ -87,6 +87,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [message, setMessage] = useState('')
   const [reportSummary, setReportSummary] = useState<DashboardSummary | null>(null)
   const [reportRevenue, setReportRevenue] = useState<DashboardRevenue | null>(null)
+  const [reportFromDate, setReportFromDate] = useState(() => { const date = new Date(); date.setDate(date.getDate() - 29); return date.toLocaleDateString('en-CA') })
+  const [reportToDate, setReportToDate] = useState(() => new Date().toLocaleDateString('en-CA'))
+  const [reportLoading, setReportLoading] = useState(false)
   const [invoiceRows, setInvoiceRows] = useState<Invoice[]>([])
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [invoicePaymentsRows, setInvoicePaymentsRows] = useState<InvoicePayment[]>([])
@@ -156,24 +159,25 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   useEffect(() => {
     if (!garageId || section !== 'Reports') return
     let cancelled = false
-    const to = new Date()
-    const from = new Date(to)
-    from.setDate(from.getDate() - 29)
-    const date = (value: Date) => {
-      const year = value.getFullYear()
-      const month = String(value.getMonth() + 1).padStart(2, '0')
-      const day = String(value.getDate()).padStart(2, '0')
-      return year + '-' + month + '-' + day
+    if (!reportFromDate || !reportToDate || reportFromDate > reportToDate) {
+      setReportRevenue(null)
+      setError('Choose a valid report date range. The start date must not be after the end date.')
+      return
     }
-    Promise.allSettled([garageApi.dashboardSummary(garageId), garageApi.dashboardRevenue(garageId, date(from), date(to))]).then(([summary, revenue]) => {
+    setReportLoading(true)
+    setError('')
+    Promise.allSettled([
+      garageApi.dashboardSummary(garageId),
+      garageApi.dashboardRevenue(garageId, reportFromDate, reportToDate),
+    ]).then(([summary, revenue]) => {
       if (cancelled) return
       if (summary.status === 'fulfilled') setReportSummary(summary.value)
       else setError(summary.reason instanceof Error ? summary.reason.message : 'Dashboard summary is unavailable')
       if (revenue.status === 'fulfilled') setReportRevenue(revenue.value)
       else setError(revenue.reason instanceof Error ? revenue.reason.message : 'Revenue report is unavailable')
-    })
+    }).finally(() => { if (!cancelled) setReportLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section])
+  }, [garageId, section, reportFromDate, reportToDate])
 
   useEffect(() => {
     if (!garageId || section !== 'Settings') return
@@ -435,11 +439,17 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       {button('Save capabilities',async()=>{const rows=await garageApi.setCapabilities(garageId!,Object.fromEntries(capabilities.map((cap:any)=>[cap.key,{enabled:cap.enabled}])));setCapabilities(rows);return rows},capabilities.length===0)}
     </section>
   </>
-  else if (section === 'Reports') panel = <section className="panel workflow-panel"><h2>Garage performance</h2><p>Live, server-calculated metrics. Revenue figures cover the last 30 calendar days and are returned by the backend in paise.</p>
+  else if (section === 'Reports') panel = <section className="panel workflow-panel"><h2>Garage performance</h2><p>Live, server-calculated metrics. Choose a date range to refresh revenue figures; amounts are returned by the backend in paise.</p>
+    <div className="workflow-grid">
+      {field('From date',reportFromDate,setReportFromDate,'date')}
+      {field('To date',reportToDate,setReportToDate,'date')}
+    </div>
+    {reportFromDate && reportToDate && reportFromDate > reportToDate && <p className="api-banner api-banner-error">Start date must be on or before end date.</p>}
+    {reportLoading && <p className="workflow-hint">Refreshing report…</p>}
     <div className="workflow-grid">
       <div className="metric-card"><div className="metric-top"><span>Total revenue</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.totalRevenue) : '—'}</div><div className="metric-foot"><span>{reportRevenue ? reportRevenue.invoiceCount + ' invoices' : 'Unavailable'}</span></div></div>
       <div className="metric-card"><div className="metric-top"><span>Collected</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.totalCollected) : '—'}</div><div className="metric-foot"><span>{reportRevenue ? reportRevenue.paidInvoiceCount + ' paid invoices' : 'Unavailable'}</span></div></div>
-      <div className="metric-card"><div className="metric-top"><span>Outstanding</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.outstanding) : '—'}</div><div className="metric-foot"><span>Last 30 days</span></div></div>
+      <div className="metric-card"><div className="metric-top"><span>Outstanding</span></div><div className="metric-value">{reportRevenue ? formatINR(reportRevenue.outstanding) : '—'}</div><div className="metric-foot"><span>Selected period</span></div></div>
       <div className="metric-card"><div className="metric-top"><span>Active job cards</span></div><div className="metric-value">{reportSummary ? reportSummary.activeJobCards : '—'}</div><div className="metric-foot"><span>{reportSummary ? reportSummary.totalJobCards + ' total job cards' : 'Unavailable'}</span></div></div>
     </div>
     <p className="workflow-hint">{reportRevenue ? 'Period: ' + reportRevenue.fromDate + ' to ' + reportRevenue.toDate : 'Revenue data is unavailable for your current permissions or this period.'}</p>
