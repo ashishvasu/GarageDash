@@ -294,3 +294,9 @@ The following are still not implemented in the frontend because the current back
 - Read APIs for saved capacity and working-hour values; keep these controls explicit and never prefill guessed values.
 - Detailed analytics for service mix, technician productivity, inventory usage, booking conversion and no-show trends.
 - Effective permission/capability-driven navigation and full role-specific action visibility.
+
+## Operational register filter scope
+
+- Invoice and work-order status filters are sent to the backend and apply across the paginated collection.
+- Text search and created-date filters are explicitly scoped to the currently loaded page in the UI. They must not be described as all-record filters.
+- Cross-page text/date filtering requires a verified backend query contract. The frontend must not fetch every page and synthesize a client-side register to simulate server-side filtering.
