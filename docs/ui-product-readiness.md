@@ -45,7 +45,10 @@ This document defines the frontend product work required to turn GarageDash into
 - Invoice issue/cancel actions follow the backend invoice lifecycle; payment history is shown with method, reference and timestamp.
 - Payment collection is contextual to the selected invoice, validates against the outstanding balance, accepts rupees and sends paise, and preserves idempotency keys on failed retries.
 - Replaced manual work-order ID entry with a paginated, searchable, date/status-filtered work queue and contextual work-order detail, line items, planned/actual quantities, item completion and valid lifecycle actions (start, hold, resume, complete, cancel).
-- Work orders and invoices can be created from a selected job card; the UI no longer asks staff to copy IDs between screens.
+- Added a unified Job Cards lifecycle workspace: select a customer/vehicle/job card, load its context, update diagnosis and technician notes, and transition the job card through its supported states.
+- The lifecycle workspace connects inspection findings, estimate line items and approval, quotes from completed inspection findings and configured services, work-order creation/execution, inventory-linked part consumption, invoice issue and idempotent payment collection.
+- Loading a job card rehydrates linked work orders and invoices through the backend's supported job-card search filters; inspection/estimate/quote discovery remains limited where the backend has no job-card-scoped read endpoint.
+- Existing Work Orders and Invoices/Payments registers remain available for paginated operational queue management.
 - Stable invoice, payment and work-order DTOs are typed in the frontend API layer; raw JSON response dumps were removed from the operations workspace.
 
 ### Operational safety and accessibility
@@ -277,11 +280,9 @@ For each module, do not mark it complete until:
 
 1. Booking collection + booking desk.
 2. Dashboard summary + booking/job-card schedule.
-3. Job-card detail and full lifecycle.
-4. Customer/vehicle profiles and history.
-5. Inspection → estimate/quote → approval.
-6. Work order → inventory consumption.
-7. Invoice → payment → reconciliation.
+3. Customer/vehicle profile editing and vehicle service-history drill-down.
+4. Job-card lifecycle workspace and its permission/capability E2E coverage.
+5. Add job-card-scoped inspection/estimate/quote read endpoints for durable restoration after a browser refresh.
 8. Pickup & Drop.
 9. Staff/permissions and settings completeness.
 10. Reports and analytics.
