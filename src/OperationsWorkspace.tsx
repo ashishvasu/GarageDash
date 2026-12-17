@@ -4,7 +4,7 @@ import JobCardPicker from './operations/JobCardPicker'
 import OperationalRegisterRow from './operations/OperationalRegisterRow'
 import OperationalRegister from './operations/OperationalRegister'
 import WorkOrderItemRow from './operations/WorkOrderItemRow'
-import { ApiError, garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard, type Customer, type Vehicle, type WorkingHour, type GarageClosure } from './api'
+import { ApiError, garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard, type Customer, type Vehicle, type WorkingHour, type GarageClosure, type RevenueTransaction, type Page } from './api'
 
 function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(paise / 100) }
 
@@ -90,6 +90,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [message, setMessage] = useState('')
   const [reportSummary, setReportSummary] = useState<DashboardSummary | null>(null)
   const [reportRevenue, setReportRevenue] = useState<DashboardRevenue | null>(null)
+  const [reportTransactions, setReportTransactions] = useState<Page<RevenueTransaction> | null>(null)
+  const [reportPage, setReportPage] = useState(0)
   const [reportFromDate, setReportFromDate] = useState(() => { const date = new Date(); date.setDate(date.getDate() - 29); return date.toLocaleDateString('en-CA') })
   const [reportToDate, setReportToDate] = useState(() => new Date().toLocaleDateString('en-CA'))
   const [reportLoading, setReportLoading] = useState(false)
@@ -164,6 +166,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     let cancelled = false
     if (!reportFromDate || !reportToDate || reportFromDate > reportToDate) {
       setReportRevenue(null)
+      setReportTransactions(null)
       setError('Choose a valid report date range. The start date must not be after the end date.')
       return
     }
@@ -172,15 +175,20 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     Promise.allSettled([
       garageApi.dashboardSummary(garageId),
       garageApi.dashboardRevenue(garageId, reportFromDate, reportToDate),
-    ]).then(([summary, revenue]) => {
+      garageApi.revenueTransactions(garageId, reportFromDate, reportToDate, reportPage, 20),
+    ]).then(([summary, revenue, transactions]) => {
       if (cancelled) return
       if (summary.status === 'fulfilled') setReportSummary(summary.value)
       else setError(summary.reason instanceof Error ? summary.reason.message : 'Dashboard summary is unavailable')
       if (revenue.status === 'fulfilled') setReportRevenue(revenue.value)
       else setError(revenue.reason instanceof Error ? revenue.reason.message : 'Revenue report is unavailable')
+      if (transactions.status === 'fulfilled') setReportTransactions(transactions.value)
+      else { setReportTransactions(null); setError(transactions.reason instanceof Error ? transactions.reason.message : 'Revenue transactions are unavailable') }
     }).finally(() => { if (!cancelled) setReportLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section, reportFromDate, reportToDate])
+  }, [garageId, section, reportFromDate, reportToDate, reportPage])
+
+  useEffect(() => { setReportPage(0) }, [reportFromDate, reportToDate, garageId])
 
   useEffect(() => {
     if (!garageId || section !== 'Settings') return
@@ -469,6 +477,11 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       <div className="metric-card"><div className="metric-top"><span>Active job cards</span></div><div className="metric-value">{reportSummary ? reportSummary.activeJobCards : '—'}</div><div className="metric-foot"><span>{reportSummary ? reportSummary.totalJobCards + ' total job cards' : 'Unavailable'}</span></div></div>
     </div>
     <p className="workflow-hint">{reportRevenue ? 'Period: ' + reportRevenue.fromDate + ' to ' + reportRevenue.toDate : 'Revenue data is unavailable for your current permissions or this period.'}</p>
+    <section className="workflow-panel"><h3>Revenue transactions</h3><p className="workflow-hint">One row per invoice. Values are taken from invoice totals and collected amounts; individual payments are shown beneath each invoice.</p>
+      {reportTransactions?.content.map(row => <article className="workflow-row" key={row.invoiceId}><div><b>{row.customer?.name || 'Customer unavailable'}</b><small>{new Date(row.invoiceDate).toLocaleString('en-IN')} · {row.status} · Invoice {row.invoiceId.slice(0,8)}</small><small>Total {formatINR(row.invoiceTotal)} · Collected {formatINR(row.amountCollected)} · Outstanding {formatINR(row.outstandingAmount)}</small>{row.payments.length > 0 && <small>{row.payments.map(payment => `${formatINR(payment.amount)} ${payment.method}${payment.reference ? ' · ' + payment.reference : ''}`).join(' | ')}</small>}</div><button type="button" className="button button-secondary" onClick={() => { setResourceId(row.invoiceId); setMessage('Invoice selected: ' + row.invoiceId) }}>Select invoice</button></article>)}
+      {!reportLoading && reportTransactions?.content.length === 0 && <p className="workflow-hint">No invoice transactions were found for this period.</p>}
+      <div className="workflow-actions"><button type="button" className="button button-secondary" disabled={!reportTransactions || reportPage <= 0 || reportLoading} onClick={() => setReportPage(page => Math.max(0, page - 1))}>Previous</button><span className="workflow-hint">Page {reportTransactions ? reportTransactions.number + 1 : 1} of {reportTransactions?.totalPages ?? 0} · {reportTransactions?.totalElements ?? 0} invoices</span><button type="button" className="button button-secondary" disabled={!reportTransactions || reportTransactions.last || reportLoading} onClick={() => setReportPage(page => page + 1)}>Next</button></div>
+    </section>
   </section>
   else if (section === 'Bookings') panel = <section className="panel workflow-panel"><h2>Booking lookup</h2><p>Search a booking by its reference. The booking queue is available in the Bookings workspace.</p>{field('Booking ID',bookingId,setBookingId)}<div className="workflow-actions">{button('Load booking',()=>garageApi.booking(garageId!,bookingId),!bookingId)}{button('Confirm booking',()=>garageApi.updateBookingStatus(garageId!,bookingId,'CONFIRMED'),!bookingId)}{button('Cancel booking',()=>garageApi.updateBookingStatus(garageId!,bookingId,'CANCELLED'),!bookingId)}{button('Mark completed',()=>garageApi.updateBookingStatus(garageId!,bookingId,'COMPLETED'),!bookingId)}</div>{field('New start time',transferSchedule,setTransferSchedule,'datetime-local')}{button('Reschedule booking',()=>garageApi.rescheduleBooking(garageId!,bookingId,transferSchedule),!bookingId || !transferSchedule)}</section>
 
