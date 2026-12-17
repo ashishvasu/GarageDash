@@ -197,11 +197,16 @@ export default function JobCardLifecycle({ garageId }: Props) {
               setPaymentIdempotencyKey(key)
               try {
                 await garageApi.recordInvoicePayment(garageId,invoice.id,key,{amount,method:paymentMethod,reference:paymentReference.trim()||undefined})
-                const [fresh, history]=await Promise.all([garageApi.invoice(garageId,invoice.id),garageApi.invoicePayments(garageId,invoice.id)])
-                setInvoice(fresh);setPayments(history);setPaymentIdempotencyKey(null);setPaymentOutcomeUnknown(false);setPaymentAmount('');setPaymentReference('')
               } catch(reason) {
                 if(!(reason instanceof ApiError)||reason.status>=500){setPaymentOutcomeUnknown(true);throw new Error('Payment outcome is unknown. Retry only with the same amount, method and reference; the same idempotency key will be reused.')}
                 setPaymentIdempotencyKey(null);setPaymentOutcomeUnknown(false);throw reason
+              }
+              setPaymentIdempotencyKey(null);setPaymentOutcomeUnknown(false);setPaymentAmount('');setPaymentReference('')
+              try {
+                const [fresh, history]=await Promise.all([garageApi.invoice(garageId,invoice.id),garageApi.invoicePayments(garageId,invoice.id)])
+                setInvoice(fresh);setPayments(history)
+              } catch {
+                setMessage('Payment recorded. Invoice totals or payment history could not be refreshed; reload this job card to reconcile the latest server state.')
               }
             })}>{paymentOutcomeUnknown?'Retry same payment':'Record payment'}</button>
             {paymentOutcomeUnknown && <div className="api-banner api-banner-error" role="alert">Payment outcome unknown. Do not change the payment details or start another payment. Retry with the same request.</div>}
