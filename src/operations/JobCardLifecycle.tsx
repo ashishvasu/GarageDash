@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import JobCardPicker from './JobCardPicker'
-import { ApiError, garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice, type InvoicePayment, type GarageService, type StockItem, type WorkOrderItem } from '../api'
+import { ApiError, garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice, type InvoicePayment, type GarageService, type StockItem } from '../api'
 
 type InspectionItem = { id: string; category: string; checklistItem: string; condition: string; notes?: string; recommendedAction?: string; estimatedCost?: number }
 type Inspection = { id: string; status: 'DRAFT'|'COMPLETED'; overallNotes?: string; items: InspectionItem[] }
@@ -181,8 +181,8 @@ export default function JobCardLifecycle({ garageId }: Props) {
             <button type="button" className="button button-secondary" disabled={loading || estimate.status!=='DRAFT' || !itemDescription.trim() || !Number.isSafeInteger(Number(itemQuantity)) || Number(itemQuantity)<1 || [itemPrice,itemDiscount,itemTax].some(v=>!Number.isFinite(Number(v))||Number(v)<0)} onClick={()=>void perform('Estimate item added',async()=>{await garageApi.addEstimateItem(garageId,estimate.id,{type:itemType,description:itemDescription,quantity:Number(itemQuantity),unitPrice:Math.round(Number(itemPrice)*100),discount:Math.round(Number(itemDiscount)*100),tax:Math.round(Number(itemTax)*100)});setEstimate(await garageApi.estimate(garageId,estimate.id) as Estimate);setItemDescription('')})}>Add estimate item</button>
             {estimate.items?.map(item=><div className="workflow-row" key={item.id}><b>{item.description}</b><span>{item.quantity} × {inr(item.unitPrice)} · {inr(item.total)}</span></div>)}
             <div className="workflow-actions">
-              {estimate.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading || !estimate.items?.length} onClick={()=>void perform('Estimate sent',async()=>setEstimate(await garageApi.estimateAction(garageId,estimate.id,'send') as Estimate))}>Send estimate</button>}
-              {estimate.status==='SENT' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Estimate approved',async()=>setEstimate(await garageApi.estimateAction(garageId,estimate.id,'approve') as Estimate))}>Approve estimate</button>}
+              {estimate.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading || !estimate.items?.length} onClick={()=>void perform('Estimate sent',async()=>{await garageApi.estimateAction(garageId,estimate.id,'send');setEstimate(await garageApi.estimate(garageId,estimate.id) as Estimate)})}>Send estimate</button>}
+              {estimate.status==='SENT' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Estimate approved',async()=>{await garageApi.estimateAction(garageId,estimate.id,'approve');setEstimate(await garageApi.estimate(garageId,estimate.id) as Estimate)})}>Approve estimate</button>}
             </div>
           </>}
         </section>
