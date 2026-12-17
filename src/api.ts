@@ -135,6 +135,8 @@ export type VehicleWriteRequest = { registrationNumber: string; make: string; mo
 export type StockMovement = { id: string; stockItemId: string; type: string; quantity: number; referenceId?: string; note?: string }
 export type GarageService = { id: string; serviceType: GarageServiceType; category: string; displayName: string; durationMinutes: number; basePrice: number; active: boolean }
 export type WorkingHour = { day: string; openTime?: string; closeTime?: string; closed: boolean }
+export type GarageCapacity = { id: string; serviceBays: number }
+export type GarageClosure = { id: string; closureDate: string; reason?: string }
 
 export const garageApi = {
   garage: (id: string) => apiRequest<Garage>(`/api/v1/garages/${id}`),
@@ -189,9 +191,12 @@ export const garageApi = {
   garageServices: (garageId: string, activeOnly = true) => apiRequest<GarageService[]>(`/api/v1/garages/${garageId}/configuration/services?activeOnly=${activeOnly}`),
   saveGarageService: (garageId: string, serviceType: GarageServiceType, request: { category: string; displayName: string; durationMinutes: number; basePrice: number; active: boolean }) => apiRequest<GarageService>(`/api/v1/garages/${garageId}/configuration/services/${serviceType}`, { method: 'PUT', body: JSON.stringify(request) }),
   setGarageServiceActive: (garageId: string, serviceType: GarageServiceType, active: boolean) => apiRequest<GarageService>(`/api/v1/garages/${garageId}/configuration/services/${serviceType}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
-  setGarageCapacity: (garageId: string, serviceBays: number) => apiRequest<{ id: string; serviceBays: number }>(`/api/v1/garages/${garageId}/configuration/capacity`, { method: 'PUT', body: JSON.stringify({ serviceBays }) }),
+  garageCapacity: (garageId: string) => apiRequest<GarageCapacity>(`/api/v1/garages/${garageId}/configuration/capacity`),
+  setGarageCapacity: (garageId: string, serviceBays: number) => apiRequest<GarageCapacity>(`/api/v1/garages/${garageId}/configuration/capacity`, { method: 'PUT', body: JSON.stringify({ serviceBays }) }),
+  workingHours: (garageId: string) => apiRequest<WorkingHour[]>(`/api/v1/garages/${garageId}/configuration/working-hours`),
   setWorkingHours: (garageId: string, day: string, request: { openTime?: string; closeTime?: string; closed: boolean }) => apiRequest<WorkingHour>(`/api/v1/garages/${garageId}/configuration/working-hours/${day}`, { method: 'PUT', body: JSON.stringify(request) }),
-  addGarageClosure: (garageId: string, request: { closureDate: string; reason?: string }) => apiRequest<{ id: string; closureDate: string; reason?: string }>(`/api/v1/garages/${garageId}/configuration/closures`, { method: 'POST', body: JSON.stringify(request) }),
+  garageClosures: (garageId: string) => apiRequest<GarageClosure[]>(`/api/v1/garages/${garageId}/configuration/closures`),
+  addGarageClosure: (garageId: string, request: { closureDate: string; reason?: string }) => apiRequest<GarageClosure>(`/api/v1/garages/${garageId}/configuration/closures`, { method: 'POST', body: JSON.stringify(request) }),
   updateGarage: (garageId: string, request: Partial<Pick<Garage, 'name'|'phone'|'email'|'addressLine1'|'addressLine2'|'city'|'state'|'pincode'>>) => apiRequest<Garage>(`/api/v1/garages/${garageId}`, { method: 'PATCH', body: JSON.stringify(request) }),
   createInspection: (garageId: string, jobCardId: string, overallNotes?: string) => apiRequest<unknown>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/inspection`, { method: 'POST', body: JSON.stringify({ overallNotes }) }),
   inspection: (garageId: string, inspectionId: string) => apiRequest<unknown>(`/api/v1/garages/${garageId}/inspections/${inspectionId}`),
