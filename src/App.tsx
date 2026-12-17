@@ -221,7 +221,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
             <button className="shortcut-card" onClick={() => setActive('Invoices')}><span>Invoices & payments</span><small>Create and manage an invoice from a job card, issue it and record an offline payment against that invoice.</small><ArrowRight size={17}/></button>
           </div>
         </section>
-        </> : (['Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace key={garageId ?? 'no-garage'} section={active} garageId={garageId} /> : <ModuleWorkspace key={garageId ?? 'no-garage'} section={active} search={search} garageId={garageId} createSignal={createSignal} />)}
+        </> : (['Job Cards','Quotes & Estimates','Work Orders','Invoices','Payments','Pickup & Drop','Settings','Reports'].includes(active) ? <OperationsWorkspace key={garageId ?? 'no-garage'} section={active} garageId={garageId} /> : <ModuleWorkspace key={garageId ?? 'no-garage'} section={active} search={search} garageId={garageId} createSignal={createSignal} />)}
         <footer className="page-footer"><span>© 2026 GaragePilot</span><span><i className="footer-dot"/> {dashboardError ? 'Some live data needs attention' : dashboardLoading ? 'Syncing live data' : garage && !garageError ? 'Live backend connected' : 'Connecting to backend'}</span><span>{dashboardLoading ? 'Syncing backend data…' : 'Live API workspace'}</span></footer>
       </div>
     </main>

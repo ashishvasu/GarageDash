@@ -4,6 +4,7 @@ import JobCardPicker from './operations/JobCardPicker'
 import OperationalRegisterRow from './operations/OperationalRegisterRow'
 import OperationalRegister from './operations/OperationalRegister'
 import WorkOrderItemRow from './operations/WorkOrderItemRow'
+import JobCardLifecycle from './operations/JobCardLifecycle'
 import { ApiError, garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard, type Customer, type Vehicle, type WorkingHour, type GarageClosure, type RevenueTransaction, type Page } from './api'
 
 function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(paise / 100) }
@@ -375,7 +376,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     : 'Actions below call the live backend. These resources are created and retrieved in their parent-resource context; no mock records are shown.'
 
   let panel: ReactNode = null
-  if (section === 'Quotes & Estimates') panel = <>
+  if (section === 'Job Cards') panel = <JobCardLifecycle garageId={garageId!} />
+  else if (section === 'Quotes & Estimates') panel = <>
     <section className="panel workflow-panel"><h2>Vehicle inspection</h2><p>Create an inspection, add checklist findings, retrieve the inspection and mark it complete. The inspection item IDs are then used to create a quote.</p>
       {field('Job card ID',jobCardId,setJobCardId)}{field('Inspection ID',inspectionId,setInspectionId)}{field('Overall notes',notes,setNotes)}
       <div className="workflow-actions">{button('Create inspection',async()=>{const created=await garageApi.createInspection(garageId!,jobCardId,notes);setInspectionId((created as {id:string}).id);return created},!jobCardId)}{button('Load inspection',()=>garageApi.inspection(garageId!,inspectionId),!inspectionId)}{button('Complete inspection',()=>garageApi.completeInspection(garageId!,inspectionId),!inspectionId)}</div>
