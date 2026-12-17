@@ -45,7 +45,7 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
     setJobsLoading(true); setError('')
     Promise.all([
       garageApi.vehicles(garageId, customerId),
-      garageApi.jobCards(garageId, ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY'], 0, 50, customerId),
+      garageApi.jobCards(garageId, ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED'], 0, 50, customerId),
     ]).then(([vehicleRows, jobPage]) => {
       if (cancelled) return
       setVehicles(vehicleRows)
@@ -63,7 +63,7 @@ export default function JobCardPicker({ garageId, value, onChange, serviceLabel 
     setJobsLoading(true); setError('')
     try {
       const nextPage = jobPage + 1
-      const result = await garageApi.jobCards(garageId, ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY'], nextPage, 50, customerId)
+      const result = await garageApi.jobCards(garageId, ['OPEN','IN_PROGRESS','READY_FOR_DELIVERY','CLOSED','CANCELLED'], nextPage, 50, customerId)
       setJobs(current => [...current, ...result.content])
       setJobPage(result.number ?? nextPage)
       setJobsHaveMore(result.hasNext ?? !result.last)

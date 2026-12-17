@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { garageApi, type JobCard, type Customer, type Vehicle, type Booking, type BookingStatus, type GarageService, type GarageServiceType, type AvailabilitySlot } from './api'
+import JobCardLifecycle from './operations/JobCardLifecycle'
 import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
 
 type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string; resourceId?: string; customerId?: string }
@@ -744,5 +745,6 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
       {!creating && mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
       {!creating && <button className="button button-secondary module-drawer-action" onClick={() => {setSelected(null);setDetailJob(null);setMutationError('');setMutationMessage('')}}>Close</button>}
     </aside></div>}
+    {section === 'Job Cards' && garageId && <div style={{marginTop:20}}><JobCardLifecycle garageId={garageId} /></div>}
   </section>
 }

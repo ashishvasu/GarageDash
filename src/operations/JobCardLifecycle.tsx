@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import JobCardPicker from './JobCardPicker'
-import { ApiError, garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice, type InvoicePayment, type GarageService, type StockItem } from '../api'
+import { ApiError, garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice, type InvoicePayment, type GarageService, type StockItem, type WorkOrderItem } from '../api'
 
 type InspectionItem = { id: string; category: string; checklistItem: string; condition: string; notes?: string; recommendedAction?: string; estimatedCost?: number }
 type Inspection = { id: string; status: 'DRAFT'|'COMPLETED'; overallNotes?: string; items: InspectionItem[] }
