@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import JobCardPicker from './JobCardPicker'
-import { garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice } from '../api'
+import { ApiError, garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice, type InvoicePayment } from '../api'
 
 type InspectionItem = { id: string; category: string; checklistItem: string; condition: string; notes?: string; recommendedAction?: string; estimatedCost?: number }
 type Inspection = { id: string; status: 'DRAFT'|'COMPLETED'; overallNotes?: string; items: InspectionItem[] }
@@ -26,6 +26,12 @@ export default function JobCardLifecycle({ garageId }: Props) {
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   const [workOrder, setWorkOrder] = useState<WorkOrder | null>(null)
   const [invoice, setInvoice] = useState<Invoice | null>(null)
+  const [payments, setPayments] = useState<InvoicePayment[]>([])
+  const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'CASH'|'UPI'|'CARD'|'BANK_TRANSFER'>('UPI')
+  const [paymentReference, setPaymentReference] = useState('')
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState<string | null>(null)
+  const [paymentOutcomeUnknown, setPaymentOutcomeUnknown] = useState(false)
   const [inspectionNotes, setInspectionNotes] = useState('')
   const [category, setCategory] = useState('ENGINE')
   const [condition, setCondition] = useState('ATTENTION_REQUIRED')
@@ -52,7 +58,7 @@ export default function JobCardLifecycle({ garageId }: Props) {
 
   useEffect(() => {
     setJobCardId(''); setJob(null); setCustomer(null); setVehicle(null)
-    setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null)
+    setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null); setPayments([]); setPaymentIdempotencyKey(null); setPaymentOutcomeUnknown(false)
     setError(''); setMessage('')
   }, [garageId])
 
@@ -80,7 +86,7 @@ export default function JobCardLifecycle({ garageId }: Props) {
       setJobDiagnosis(fresh.diagnosis || '')
       setWorkPerformed(fresh.workPerformed || '')
       setTechnicianNotes(fresh.technicianNotes || '')
-      setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null)
+      setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null); setPayments([]); setPaymentIdempotencyKey(null); setPaymentOutcomeUnknown(false)
     })
   }
 
@@ -154,10 +160,36 @@ export default function JobCardLifecycle({ garageId }: Props) {
           {workOrder.estimateId && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Estimate items mapped',async()=>{await garageApi.mapWorkOrderEstimate(garageId,workOrder.id);await refreshWorkOrder(workOrder.id)})}>Map estimate items</button>}
           {workOrder.quoteId && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Quote items mapped',async()=>{await garageApi.mapWorkOrderQuote(garageId,workOrder.id);await refreshWorkOrder(workOrder.id)})}>Map quote items</button>}
         </>}</section>
-        <section className="workflow-panel"><h3>4. Invoice</h3>{!invoice ? <><label className="module-field">Invoice notes<input value={invoiceNotes} onChange={e=>setInvoiceNotes(e.target.value)} /></label><button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Draft invoice created',async()=>setInvoice(await garageApi.createInvoice(garageId,job.id,invoiceNotes)))}>Create draft invoice</button></> : <>
+        <section className="workflow-panel"><h3>4. Invoice</h3>{!invoice ? <><label className="module-field">Invoice notes<input value={invoiceNotes} onChange={e=>setInvoiceNotes(e.target.value)} /></label><button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Draft invoice created',async()=>{const fresh=await garageApi.createInvoice(garageId,job.id,invoiceNotes);setInvoice(fresh);setPayments([])})}>Create draft invoice</button></> : <>
           <p className="workflow-hint">Invoice {invoice.id} · {invoice.status}</p><div className="ops-financial-grid"><div><small>Total</small><b>{inr(invoice.total)}</b></div><div><small>Collected</small><b>{inr(invoice.amountPaid)}</b></div><div><small>Balance</small><b>{inr(Math.max(0,invoice.total-invoice.amountPaid))}</b></div></div>
-          {invoice.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Invoice issued',async()=>setInvoice(await garageApi.issueInvoice(garageId,invoice.id)))}>Issue invoice</button>}
-          <p className="workflow-hint">Payment collection remains in the Payments workspace, which retains idempotency protection.</p>
+          {invoice.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Invoice issued',async()=>{const fresh=await garageApi.issueInvoice(garageId,invoice.id);setInvoice(fresh);setPayments(await garageApi.invoicePayments(garageId,invoice.id))})}>Issue invoice</button>}
+          <div className="ops-subheading">Payment history</div>
+          {payments.length===0 ? <p className="workflow-hint">No payments recorded yet.</p> : payments.map(payment=><div className="workflow-row" key={payment.id}><b>{inr(payment.amount)} · {payment.method}</b><span>{payment.reference || 'No reference'} · {new Date(payment.paidAt).toLocaleString('en-IN')}</span></div>)}
+          {['ISSUED','PARTIALLY_PAID'].includes(invoice.status) && <>
+            <h4>Collect payment</h4>
+            <div className="workflow-grid">
+              <label className="module-field">Amount (₹)<input type="number" min="0.01" step="0.01" value={paymentAmount} disabled={paymentOutcomeUnknown} onChange={e=>setPaymentAmount(e.target.value)} /></label>
+              <label className="module-field">Method<select value={paymentMethod} disabled={paymentOutcomeUnknown} onChange={e=>setPaymentMethod(e.target.value as typeof paymentMethod)}>{['CASH','UPI','CARD','BANK_TRANSFER'].map(method=><option key={method}>{method}</option>)}</select></label>
+              <label className="module-field">Reference<input value={paymentReference} disabled={paymentOutcomeUnknown} onChange={e=>setPaymentReference(e.target.value)} /></label>
+            </div>
+            <button type="button" className="button button-secondary" disabled={!paymentAmount.trim() || !Number.isSafeInteger(Math.round(Number(paymentAmount)*100)) || Number(paymentAmount)<=0 || Math.round(Number(paymentAmount)*100)>invoice.total-invoice.amountPaid || loading} onClick={()=>void perform(paymentOutcomeUnknown?'Retry payment':'Record payment',async()=>{
+              const amount=Math.round(Number(paymentAmount)*100)
+              if(!Number.isSafeInteger(amount)||amount<=0||amount>invoice.total-invoice.amountPaid) throw new Error('Enter a valid amount not exceeding the outstanding balance.')
+              if(!window.confirm('Record '+inr(amount)+' against this invoice?')) return
+              const key=paymentIdempotencyKey ?? crypto.randomUUID()
+              setPaymentIdempotencyKey(key)
+              try {
+                await garageApi.recordInvoicePayment(garageId,invoice.id,key,{amount,method:paymentMethod,reference:paymentReference.trim()||undefined})
+                const [fresh, history]=await Promise.all([garageApi.invoice(garageId,invoice.id),garageApi.invoicePayments(garageId,invoice.id)])
+                setInvoice(fresh);setPayments(history);setPaymentIdempotencyKey(null);setPaymentOutcomeUnknown(false);setPaymentAmount('');setPaymentReference('')
+              } catch(reason) {
+                if(!(reason instanceof ApiError)||reason.status>=500){setPaymentOutcomeUnknown(true);throw new Error('Payment outcome is unknown. Retry only with the same amount, method and reference; the same idempotency key will be reused.')}
+                setPaymentIdempotencyKey(null);setPaymentOutcomeUnknown(false);throw reason
+              }
+            })}>{paymentOutcomeUnknown?'Retry same payment':'Record payment'}</button>
+            {paymentOutcomeUnknown && <div className="api-banner api-banner-error" role="alert">Payment outcome unknown. Do not change the payment details or start another payment. Retry with the same request.</div>}
+          </>}
+          <p className="workflow-hint">Amounts are entered in rupees and sent in paise. Payment writes use an idempotency key to prevent duplicate collection on retry.</p>
         </>}</section>
       </div>
     </>}
