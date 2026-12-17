@@ -290,7 +290,7 @@ For each module, do not mark it complete until:
 
 The following are still not implemented in the frontend because the current backend does not expose the required read contracts or the workflow needs a richer UI:
 - Date/customer/vehicle/service/source filters for the garage booking collection.
-- Garage-wide collections and detail/search APIs for work orders, quotes, invoices and payments.
+- Garage-wide collections for bookings and quotes, quote GET-by-ID, and garage-wide vehicle-transfer collections.
 - Garage-wide transfer collection, transfer status history and saved pickup/drop pricing retrieval.
 - Detailed analytics for service mix, technician productivity, inventory usage, booking conversion and no-show trends.
 - Effective permission/capability-driven navigation and full role-specific action visibility.
