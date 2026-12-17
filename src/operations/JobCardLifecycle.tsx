@@ -87,6 +87,23 @@ export default function JobCardLifecycle({ garageId }: Props) {
       setWorkPerformed(fresh.workPerformed || '')
       setTechnicianNotes(fresh.technicianNotes || '')
       setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null); setPayments([]); setPaymentIdempotencyKey(null); setPaymentOutcomeUnknown(false)
+      // Rehydrate linked resources through the supported garage-scoped search endpoints.
+      const [orders, invoices] = await Promise.allSettled([
+        garageApi.workOrders(garageId, undefined, 0, 20, fresh.id),
+        garageApi.invoices(garageId, undefined, 0, 20, fresh.id),
+      ])
+      if (orders.status === 'fulfilled' && orders.value.content.length) {
+        const order = await garageApi.workOrder(garageId, orders.value.content[0].id)
+        setWorkOrder(order)
+        if (order.estimateId) {
+          try { setEstimate(await garageApi.estimate(garageId, order.estimateId) as Estimate) } catch { /* estimate access may be restricted */ }
+        }
+      }
+      if (invoices.status === 'fulfilled' && invoices.value.content.length) {
+        const latestInvoice = await garageApi.invoice(garageId, invoices.value.content[0].id)
+        setInvoice(latestInvoice)
+        try { setPayments(await garageApi.invoicePayments(garageId, latestInvoice.id)) } catch { setPayments([]) }
+      }
     })
   }
 
