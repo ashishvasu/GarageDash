@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react'
+import JobCardPicker from './JobCardPicker'
+import { garageApi, type Customer, type Vehicle, type JobCard, type WorkOrder, type Invoice } from '../api'
+
+type InspectionItem = { id: string; category: string; checklistItem: string; condition: string; notes?: string; recommendedAction?: string; estimatedCost?: number }
+type Inspection = { id: string; status: 'DRAFT'|'COMPLETED'; overallNotes?: string; items: InspectionItem[] }
+type EstimateItem = { id: string; type: string; description: string; quantity: number; unitPrice: number; discount: number; tax: number; total: number }
+type Estimate = { id: string; status: string; subtotal: number; discount: number; tax: number; total: number; notes?: string; items: EstimateItem[] }
+
+type Props = { garageId: string }
+
+const categories = ['ENGINE','BRAKES','TYRES','BATTERY','AC','ELECTRICAL','EXTERIOR','INTERIOR']
+const conditions = ['GOOD','ATTENTION_REQUIRED','CRITICAL','NOT_CHECKED']
+const itemTypes = ['LABOUR','PART','SERVICE','OTHER']
+
+function inr(paise: number) {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 }).format(paise / 100)
+}
+
+export default function JobCardLifecycle({ garageId }: Props) {
+  const [jobCardId, setJobCardId] = useState('')
+  const [job, setJob] = useState<JobCard | null>(null)
+  const [customer, setCustomer] = useState<Customer | null>(null)
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null)
+  const [inspection, setInspection] = useState<Inspection | null>(null)
+  const [estimate, setEstimate] = useState<Estimate | null>(null)
+  const [workOrder, setWorkOrder] = useState<WorkOrder | null>(null)
+  const [invoice, setInvoice] = useState<Invoice | null>(null)
+  const [inspectionNotes, setInspectionNotes] = useState('')
+  const [category, setCategory] = useState('ENGINE')
+  const [condition, setCondition] = useState('ATTENTION_REQUIRED')
+  const [checklistItem, setChecklistItem] = useState('')
+  const [findingNotes, setFindingNotes] = useState('')
+  const [recommendedAction, setRecommendedAction] = useState('')
+  const [estimatedCost, setEstimatedCost] = useState('0')
+  const [estimateNotes, setEstimateNotes] = useState('')
+  const [itemType, setItemType] = useState('LABOUR')
+  const [itemDescription, setItemDescription] = useState('')
+  const [itemQuantity, setItemQuantity] = useState('1')
+  const [itemPrice, setItemPrice] = useState('0')
+  const [itemDiscount, setItemDiscount] = useState('0')
+  const [itemTax, setItemTax] = useState('0')
+  const [jobDiagnosis, setJobDiagnosis] = useState('')
+  const [workPerformed, setWorkPerformed] = useState('')
+  const [technicianNotes, setTechnicianNotes] = useState('')
+  const [odometer, setOdometer] = useState('')
+  const [reportedIssue, setReportedIssue] = useState('')
+  const [invoiceNotes, setInvoiceNotes] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    setJobCardId(''); setJob(null); setCustomer(null); setVehicle(null)
+    setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null)
+    setError(''); setMessage('')
+  }, [garageId])
+
+  const perform = async (label: string, action: () => Promise<unknown>) => {
+    setLoading(true); setError(''); setMessage('')
+    try {
+      await action()
+      setMessage(label + ' completed.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : label + ' failed.')
+    } finally { setLoading(false) }
+  }
+
+  const loadJob = async () => {
+    if (!jobCardId) return
+    await perform('Job card loaded', async () => {
+      const fresh = await garageApi.jobCard(garageId, jobCardId)
+      const [customerRow, vehicles] = await Promise.all([
+        garageApi.customer(garageId, fresh.customerId),
+        garageApi.vehicles(garageId, fresh.customerId),
+      ])
+      setJob(fresh); setCustomer(customerRow); setVehicle(vehicles.find(row => row.id === fresh.vehicleId) ?? null)
+      setOdometer(fresh.odometerReading == null ? '' : String(fresh.odometerReading))
+      setReportedIssue(fresh.reportedIssue || '')
+      setJobDiagnosis(fresh.diagnosis || '')
+      setWorkPerformed(fresh.workPerformed || '')
+      setTechnicianNotes(fresh.technicianNotes || '')
+      setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null)
+    })
+  }
+
+  const refreshWorkOrder = async (id: string) => setWorkOrder(await garageApi.workOrder(garageId, id))
+
+  return <section className="panel workflow-panel">
+    <div className="ops-section-heading"><div><h2>Job card lifecycle</h2><p>Load one job card and manage its inspection, estimate, work order and invoice from the same workspace.</p></div></div>
+    <JobCardPicker garageId={garageId} value={jobCardId} onChange={value => { setJobCardId(value); setJob(null); setInspection(null); setEstimate(null); setWorkOrder(null); setInvoice(null) }} />
+    <div className="workflow-actions"><button type="button" className="button button-primary" disabled={!jobCardId || loading} onClick={() => void loadJob()}>Load job card</button></div>
+    {error && <div className="api-banner api-banner-error" role="alert">{error}</div>}
+    {message && <p className="module-demo-note" role="status">{message}</p>}
+    {loading && <p className="workflow-hint" aria-live="polite">Saving or loading…</p>}
+    {job && <>
+      <div className="ops-section-heading"><div><h3>{customer?.name || 'Customer'} · {vehicle ? vehicle.registrationNumber + ' · ' + vehicle.make + ' ' + vehicle.model : 'Vehicle details unavailable'}</h3><p>Job card {job.id} · Created {new Date(job.createdAt).toLocaleString('en-IN')}</p><p>{job.reportedIssue || 'No reported issue'}</p></div><span className={'ops-status ' + job.status.toLowerCase().replaceAll('_','-')}>{job.status.replaceAll('_',' ')}</span></div>
+      <div className="workflow-grid">
+        <label className="module-field">Odometer<input type="number" min="0" value={odometer} onChange={e=>setOdometer(e.target.value)} /></label>
+        <label className="module-field">Reported issue<input value={reportedIssue} onChange={e=>setReportedIssue(e.target.value)} /></label>
+        <label className="module-field">Diagnosis<input value={jobDiagnosis} onChange={e=>setJobDiagnosis(e.target.value)} /></label>
+        <label className="module-field">Work performed<input value={workPerformed} onChange={e=>setWorkPerformed(e.target.value)} /></label>
+        <label className="module-field">Technician notes<input value={technicianNotes} onChange={e=>setTechnicianNotes(e.target.value)} /></label>
+      </div>
+      <div className="workflow-actions">
+        <button type="button" className="button button-secondary" disabled={loading} onClick={() => void perform('Job card update', async()=>{const updated=await garageApi.updateJobCard(garageId,job.id,{odometerReading:odometer.trim()?Number(odometer):undefined,reportedIssue,diagnosis:jobDiagnosis,workPerformed,technicianNotes});setJob(updated)})}>Save job card</button>
+        {job.status==='OPEN' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Job started',async()=>setJob(await garageApi.updateJobCardStatus(garageId,job.id,'IN_PROGRESS')))}>Start job</button>}
+        {job.status==='IN_PROGRESS' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Job marked ready',async()=>setJob(await garageApi.updateJobCardStatus(garageId,job.id,'READY_FOR_DELIVERY')))}>Mark ready for delivery</button>}
+        {job.status==='READY_FOR_DELIVERY' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Job closed',async()=>setJob(await garageApi.updateJobCardStatus(garageId,job.id,'CLOSED')))}>Close job card</button>}
+      </div>
+      <div className="workflow-grid">
+        <section className="workflow-panel">
+          <h3>1. Inspection</h3>
+          {!inspection ? <><label className="module-field">Overall notes<input value={inspectionNotes} onChange={e=>setInspectionNotes(e.target.value)} /></label><button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Inspection created',async()=>setInspection(await garageApi.createInspection(garageId,job.id,inspectionNotes) as Inspection))}>Create inspection</button></> : <>
+            <p className="workflow-hint">Inspection {inspection.id} · {inspection.status}</p>
+            <div className="workflow-grid">
+              <label className="module-field">Category<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(v=><option key={v}>{v}</option>)}</select></label>
+              <label className="module-field">Condition<select value={condition} onChange={e=>setCondition(e.target.value)}>{conditions.map(v=><option key={v}>{v}</option>)}</select></label>
+              <label className="module-field">Finding<input value={checklistItem} onChange={e=>setChecklistItem(e.target.value)} /></label>
+              <label className="module-field">Recommended action<input value={recommendedAction} onChange={e=>setRecommendedAction(e.target.value)} /></label>
+              <label className="module-field">Estimated cost (₹)<input type="number" min="0" value={estimatedCost} onChange={e=>setEstimatedCost(e.target.value)} /></label>
+              <label className="module-field">Notes<input value={findingNotes} onChange={e=>setFindingNotes(e.target.value)} /></label>
+            </div>
+            <button type="button" className="button button-secondary" disabled={loading || !checklistItem.trim() || Number(estimatedCost)<0} onClick={()=>void perform('Finding added',async()=>{await garageApi.addInspectionItems(garageId,inspection.id,[{category,condition,checklistItem,notes:findingNotes,recommendedAction,estimatedCost:Math.round(Number(estimatedCost)*100)}]);setInspection(await garageApi.inspection(garageId,inspection.id) as Inspection);setChecklistItem('');setFindingNotes('');setRecommendedAction('')})}>Add finding</button>
+            {inspection.items?.map(item=><div className="workflow-row" key={item.id}><b>{item.checklistItem}</b><span>{item.category} · {item.condition}{item.recommendedAction ? ' · ' + item.recommendedAction : ''}</span></div>)}
+            {inspection.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading || !inspection.items?.length} onClick={()=>void perform('Inspection completed',async()=>{await garageApi.completeInspection(garageId,inspection.id);setInspection(await garageApi.inspection(garageId,inspection.id) as Inspection)})}>Complete inspection</button>}
+          </>}
+        </section>
+        <section className="workflow-panel">
+          <h3>2. Estimate</h3>
+          {!estimate ? <><label className="module-field">Estimate notes<input value={estimateNotes} onChange={e=>setEstimateNotes(e.target.value)} /></label><button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Estimate created',async()=>setEstimate(await garageApi.createEstimate(garageId,job.id,estimateNotes) as Estimate))}>Create estimate</button></> : <>
+            <p className="workflow-hint">Estimate {estimate.id} · {estimate.status} · Total {inr(estimate.total)}</p>
+            <div className="workflow-grid">
+              <label className="module-field">Type<select value={itemType} onChange={e=>setItemType(e.target.value)}>{itemTypes.map(v=><option key={v}>{v}</option>)}</select></label>
+              <label className="module-field">Description<input value={itemDescription} onChange={e=>setItemDescription(e.target.value)} /></label>
+              <label className="module-field">Quantity<input type="number" min="1" value={itemQuantity} onChange={e=>setItemQuantity(e.target.value)} /></label>
+              <label className="module-field">Unit price (₹)<input type="number" min="0" value={itemPrice} onChange={e=>setItemPrice(e.target.value)} /></label>
+              <label className="module-field">Discount (₹)<input type="number" min="0" value={itemDiscount} onChange={e=>setItemDiscount(e.target.value)} /></label>
+              <label className="module-field">Tax (₹)<input type="number" min="0" value={itemTax} onChange={e=>setItemTax(e.target.value)} /></label>
+            </div>
+            <button type="button" className="button button-secondary" disabled={loading || !itemDescription.trim() || Number(itemQuantity)<1 || [itemPrice,itemDiscount,itemTax].some(v=>!Number.isFinite(Number(v))||Number(v)<0)} onClick={()=>void perform('Estimate item added',async()=>{await garageApi.addEstimateItem(garageId,estimate.id,{type:itemType,description:itemDescription,quantity:Number(itemQuantity),unitPrice:Math.round(Number(itemPrice)*100),discount:Math.round(Number(itemDiscount)*100),tax:Math.round(Number(itemTax)*100)});setEstimate(await garageApi.estimate(garageId,estimate.id) as Estimate);setItemDescription('')})}>Add estimate item</button>
+            {estimate.items?.map(item=><div className="workflow-row" key={item.id}><b>{item.description}</b><span>{item.quantity} × {inr(item.unitPrice)} · {inr(item.total)}</span></div>)}
+            <div className="workflow-actions">
+              {estimate.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading || !estimate.items?.length} onClick={()=>void perform('Estimate sent',async()=>setEstimate(await garageApi.estimateAction(garageId,estimate.id,'send') as Estimate))}>Send estimate</button>}
+              {estimate.status==='SENT' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Estimate approved',async()=>setEstimate(await garageApi.estimateAction(garageId,estimate.id,'approve') as Estimate))}>Approve estimate</button>}
+            </div>
+          </>}
+        </section>
+      </div>
+      <div className="workflow-grid">
+        <section className="workflow-panel"><h3>3. Work order</h3>{!workOrder ? <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Work order created',async()=>setWorkOrder(await garageApi.createWorkOrder(garageId,job.id)))}>Create work order</button> : <>
+          <p className="workflow-hint">{workOrder.id} · {workOrder.status} · {workOrder.items.length} items</p>
+          {workOrder.items.map(item=><div className="workflow-row" key={item.id}><b>{item.description}</b><span>{item.completedAt?'Completed':item.actualQuantity+'/'+item.plannedQuantity}</span></div>)}
+          {workOrder.estimateId && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Estimate items mapped',async()=>{await garageApi.mapWorkOrderEstimate(garageId,workOrder.id);await refreshWorkOrder(workOrder.id)})}>Map estimate items</button>}
+          {workOrder.quoteId && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Quote items mapped',async()=>{await garageApi.mapWorkOrderQuote(garageId,workOrder.id);await refreshWorkOrder(workOrder.id)})}>Map quote items</button>}
+        </>}</section>
+        <section className="workflow-panel"><h3>4. Invoice</h3>{!invoice ? <><label className="module-field">Invoice notes<input value={invoiceNotes} onChange={e=>setInvoiceNotes(e.target.value)} /></label><button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Draft invoice created',async()=>setInvoice(await garageApi.createInvoice(garageId,job.id,invoiceNotes)))}>Create draft invoice</button></> : <>
+          <p className="workflow-hint">Invoice {invoice.id} · {invoice.status}</p><div className="ops-financial-grid"><div><small>Total</small><b>{inr(invoice.total)}</b></div><div><small>Collected</small><b>{inr(invoice.amountPaid)}</b></div><div><small>Balance</small><b>{inr(Math.max(0,invoice.total-invoice.amountPaid))}</b></div></div>
+          {invoice.status==='DRAFT' && <button type="button" className="button button-secondary" disabled={loading} onClick={()=>void perform('Invoice issued',async()=>setInvoice(await garageApi.issueInvoice(garageId,invoice.id)))}>Issue invoice</button>}
+          <p className="workflow-hint">Payment collection remains in the Payments workspace, which retains idempotency protection.</p>
+        </>}</section>
+      </div>
+    </>}
+  </section>
+}
