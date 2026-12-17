@@ -65,7 +65,7 @@ Implementation requirement: use an in-memory access-token session and `credentia
 - `GET /api/v1/garages/{garageId}/configuration/capacity` reads configured service-bay capacity. A garage without configured capacity returns the backend's not-configured response.
 - `GET /api/v1/garages/{garageId}/configuration/working-hours` returns all weekdays; unconfigured days are represented as closed and are not persisted by the read.
 - `GET /api/v1/garages/{garageId}/configuration/closures` returns configured closure dates.
-- The garage booking list, quote GET-by-ID, garage-wide transfer list and pickup/drop pricing read are still not available in the verified contracts.
+- Quote GET-by-ID, garage-wide transfer list and pickup/drop pricing read are still not available in the verified contracts. The garage booking list is available with pagination and status filtering; date/customer/vehicle/service/source filters are not exposed.
 
 ## Current frontend state (feat/garagedash-live-api)
 
@@ -74,7 +74,7 @@ Implementation requirement: use an in-memory access-token session and `credentia
 - Authentication: login, refresh-cookie restoration, one refresh attempt after 401, logout and expired-session routing.
 - Garage workspace: garage profile and capability retrieval; profile update, capability toggles, service configuration, service activation, service-bay capacity, working hours and closure creation.
 - Dashboard and reports: live dashboard summary and revenue aggregates, plus a paginated invoice-level revenue drill-down with payment details. Amounts are converted from paise to INR at the UI boundary.
-- Bookings: staff front-desk create using configured services and availability slots; lookup by ID; confirm/cancel/complete/no-show; reschedule; create a job card from a confirmed booking. No garage-wide booking list endpoint exists.
+- Bookings: paginated garage-wide list with status filtering; staff front-desk create using configured services and availability slots; lookup by ID; confirm/cancel/complete/no-show; reschedule; create a job card from a confirmed booking.
 - Job cards: multi-status paginated list, detail, standalone create, create from booking, diagnosis/work-performed/technician-note update and allowed status transitions.
 - Inspections: create, retrieve, add/update checklist findings and complete.
 - Estimates: create, retrieve, add/update/delete line items and send/approve/reject/cancel.
@@ -89,7 +89,7 @@ Implementation requirement: use an in-memory access-token session and `credentia
 
 ### Backend collection/read-model gaps (do not fabricate)
 
-The current backend still does not expose garage-wide collection endpoints for bookings, quotes or vehicle transfers; quote has no GET-by-ID endpoint, and pickup/drop pricing has no verified read endpoint. Invoice and work-order collections and dashboard revenue reports are available. Capacity, working hours and closure read endpoints are available and are now hydrated by Settings. The UI must continue to use contextual IDs and explicit unavailable states for the remaining unsupported collections.
+The current backend still does not expose garage-wide collection endpoints for quotes or vehicle transfers; quote has no GET-by-ID endpoint, and pickup/drop pricing has no verified read endpoint. Invoice and work-order collections and dashboard revenue reports are available. Capacity, working hours and closure read endpoints are available and are now hydrated by Settings. The UI must continue to use contextual IDs and explicit unavailable states for the remaining unsupported collections.
 
 ### Backend endpoints outside GarageDash staff scope
 
