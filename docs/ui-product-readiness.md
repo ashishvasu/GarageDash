@@ -23,7 +23,8 @@ This document defines the frontend product work required to turn GarageDash into
 - Dashboard KPIs now use the backend dashboard summary rather than totals inferred from incomplete client-side lists.
 - Recent job cards, recent bookings and low-stock alerts use dedicated backend read endpoints.
 - Dashboard widgets load independently so one forbidden or failed request does not blank the rest of the dashboard.
-- Reports show server-calculated revenue, collections, outstanding balance, invoice counts and active job cards for the last 30 calendar days.
+- Reports show server-calculated revenue, collections, outstanding balance, invoice counts and active job cards for the selected calendar-date range.
+- Revenue reports include a paginated invoice-level drill-down with customer details and individual payment records.
 - Financial values are converted from paise to INR at the UI boundary.
 
 ### Booking desk
@@ -39,18 +40,21 @@ This document defines the frontend product work required to turn GarageDash into
 - Garage membership switching is supported when the authenticated user belongs to multiple garages; workspace state is keyed to the active garage.
 
 ### Staff-grade operations workspace
-- Replaced the manual invoice/payment ID console with an invoice register backed by the paginated garage invoice endpoint.
+- Replaced the manual invoice/payment ID console with a paginated, searchable, date/status-filtered invoice register backed by the garage invoice endpoint.
 - Invoice detail shows backend-calculated subtotal, discount, tax, pickup/drop charges, total, amount paid and balance due in INR.
 - Invoice issue/cancel actions follow the backend invoice lifecycle; payment history is shown with method, reference and timestamp.
 - Payment collection is contextual to the selected invoice, validates against the outstanding balance, accepts rupees and sends paise, and preserves idempotency keys on failed retries.
-- Replaced manual work-order ID entry with a paginated work queue and contextual work-order detail, line items, planned/actual quantities, item completion and valid lifecycle actions (start, hold, resume, complete, cancel).
-- Work orders and invoices can be created from a selected job card; the UI no longer asks staff to copy IDs between screens.
+- Replaced manual work-order ID entry with a paginated, searchable, date/status-filtered work queue and contextual work-order detail, line items, planned/actual quantities, item completion and valid lifecycle actions (start, hold, resume, complete, cancel).
+- Added a unified Job Cards lifecycle workspace: select a customer/vehicle/job card, load its context, update diagnosis and technician notes, and transition the job card through its supported states.
+- The lifecycle workspace connects inspection findings, estimate line items and approval, quotes from completed inspection findings and configured services, work-order creation/execution, inventory-linked part consumption, invoice issue and idempotent payment collection.
+- Loading a job card rehydrates linked work orders and invoices through the backend's supported job-card search filters; inspection/estimate/quote discovery remains limited where the backend has no job-card-scoped read endpoint.
+- Existing Work Orders and Invoices/Payments registers remain available for paginated operational queue management.
 - Stable invoice, payment and work-order DTOs are typed in the frontend API layer; raw JSON response dumps were removed from the operations workspace.
 
 ### Operational safety and accessibility
 - Payment retries reuse the same idempotency key until a successful response; a new key is used for the next deliberate payment.
 - Transfer proof is gated behind OTP verification for the matching transfer and proof purpose.
-- Capacity and working-hour controls no longer display guessed defaults because the backend currently has no read endpoints for those saved values.
+- Capacity, working-hour and closure settings hydrate from the backend read endpoints; an unconfigured capacity is shown explicitly rather than guessed.
 - Destructive membership and financial actions have confirmation prompts.
 - Detail drawers expose dialog semantics and close on Escape. The inactive notification control was removed rather than presenting a non-functional action.
 
@@ -276,11 +280,9 @@ For each module, do not mark it complete until:
 
 1. Booking collection + booking desk.
 2. Dashboard summary + booking/job-card schedule.
-3. Job-card detail and full lifecycle.
-4. Customer/vehicle profiles and history.
-5. Inspection → estimate/quote → approval.
-6. Work order → inventory consumption.
-7. Invoice → payment → reconciliation.
+3. Customer/vehicle profile editing and vehicle service-history drill-down.
+4. Job-card lifecycle workspace and its permission/capability E2E coverage.
+5. Add job-card-scoped inspection/estimate/quote read endpoints for durable restoration after a browser refresh.
 8. Pickup & Drop.
 9. Staff/permissions and settings completeness.
 10. Reports and analytics.
@@ -289,8 +291,13 @@ For each module, do not mark it complete until:
 
 The following are still not implemented in the frontend because the current backend does not expose the required read contracts or the workflow needs a richer UI:
 - Date/customer/vehicle/service/source filters for the garage booking collection.
-- Garage-wide collections and detail/search APIs for work orders, quotes, invoices and payments.
+- Garage-wide collections for bookings and quotes, quote GET-by-ID, and garage-wide vehicle-transfer collections.
 - Garage-wide transfer collection, transfer status history and saved pickup/drop pricing retrieval.
-- Read APIs for saved capacity and working-hour values; keep these controls explicit and never prefill guessed values.
 - Detailed analytics for service mix, technician productivity, inventory usage, booking conversion and no-show trends.
 - Effective permission/capability-driven navigation and full role-specific action visibility.
+
+## Operational register filter scope
+
+- Invoice and work-order status filters are sent to the backend and apply across the paginated collection.
+- Text search and created-date filters are explicitly scoped to the currently loaded page in the UI. They must not be described as all-record filters.
+- Cross-page text/date filtering requires a verified backend query contract. The frontend must not fetch every page and synthesize a client-side register to simulate server-side filtering.
