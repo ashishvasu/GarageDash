@@ -23,7 +23,8 @@ This document defines the frontend product work required to turn GarageDash into
 - Dashboard KPIs now use the backend dashboard summary rather than totals inferred from incomplete client-side lists.
 - Recent job cards, recent bookings and low-stock alerts use dedicated backend read endpoints.
 - Dashboard widgets load independently so one forbidden or failed request does not blank the rest of the dashboard.
-- Reports show server-calculated revenue, collections, outstanding balance, invoice counts and active job cards for the last 30 calendar days.
+- Reports show server-calculated revenue, collections, outstanding balance, invoice counts and active job cards for the selected calendar-date range.
+- Revenue reports include a paginated invoice-level drill-down with customer details and individual payment records.
 - Financial values are converted from paise to INR at the UI boundary.
 
 ### Booking desk
@@ -39,18 +40,18 @@ This document defines the frontend product work required to turn GarageDash into
 - Garage membership switching is supported when the authenticated user belongs to multiple garages; workspace state is keyed to the active garage.
 
 ### Staff-grade operations workspace
-- Replaced the manual invoice/payment ID console with an invoice register backed by the paginated garage invoice endpoint.
+- Replaced the manual invoice/payment ID console with a paginated, searchable, date/status-filtered invoice register backed by the garage invoice endpoint.
 - Invoice detail shows backend-calculated subtotal, discount, tax, pickup/drop charges, total, amount paid and balance due in INR.
 - Invoice issue/cancel actions follow the backend invoice lifecycle; payment history is shown with method, reference and timestamp.
 - Payment collection is contextual to the selected invoice, validates against the outstanding balance, accepts rupees and sends paise, and preserves idempotency keys on failed retries.
-- Replaced manual work-order ID entry with a paginated work queue and contextual work-order detail, line items, planned/actual quantities, item completion and valid lifecycle actions (start, hold, resume, complete, cancel).
+- Replaced manual work-order ID entry with a paginated, searchable, date/status-filtered work queue and contextual work-order detail, line items, planned/actual quantities, item completion and valid lifecycle actions (start, hold, resume, complete, cancel).
 - Work orders and invoices can be created from a selected job card; the UI no longer asks staff to copy IDs between screens.
 - Stable invoice, payment and work-order DTOs are typed in the frontend API layer; raw JSON response dumps were removed from the operations workspace.
 
 ### Operational safety and accessibility
 - Payment retries reuse the same idempotency key until a successful response; a new key is used for the next deliberate payment.
 - Transfer proof is gated behind OTP verification for the matching transfer and proof purpose.
-- Capacity and working-hour controls no longer display guessed defaults because the backend currently has no read endpoints for those saved values.
+- Capacity, working-hour and closure settings hydrate from the backend read endpoints; an unconfigured capacity is shown explicitly rather than guessed.
 - Destructive membership and financial actions have confirmation prompts.
 - Detail drawers expose dialog semantics and close on Escape. The inactive notification control was removed rather than presenting a non-functional action.
 
@@ -291,7 +292,6 @@ The following are still not implemented in the frontend because the current back
 - Date/customer/vehicle/service/source filters for the garage booking collection.
 - Garage-wide collections and detail/search APIs for work orders, quotes, invoices and payments.
 - Garage-wide transfer collection, transfer status history and saved pickup/drop pricing retrieval.
-- Read APIs for saved capacity and working-hour values; keep these controls explicit and never prefill guessed values.
 - Detailed analytics for service mix, technician productivity, inventory usage, booking conversion and no-show trends.
 - Effective permission/capability-driven navigation and full role-specific action visibility.
 
