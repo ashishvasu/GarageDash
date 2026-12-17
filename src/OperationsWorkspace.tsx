@@ -4,7 +4,7 @@ import JobCardPicker from './operations/JobCardPicker'
 import OperationalRegisterRow from './operations/OperationalRegisterRow'
 import OperationalRegister from './operations/OperationalRegister'
 import WorkOrderItemRow from './operations/WorkOrderItemRow'
-import { ApiError, garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard, type Customer, type Vehicle } from './api'
+import { ApiError, garageApi, type GarageServiceType, type DashboardSummary, type DashboardRevenue, type Invoice, type InvoicePayment, type WorkOrder, type JobCard, type Customer, type Vehicle, type WorkingHour, type GarageClosure, type RevenueTransaction, type Page } from './api'
 
 function formatINR(paise: number) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(paise / 100) }
 
@@ -72,6 +72,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [serviceActive, setServiceActive] = useState(true)
   const [serviceRows, setServiceRows] = useState<any[]>([])
   const [capacity, setCapacity] = useState('')
+  const [capacityLoaded, setCapacityLoaded] = useState(false)
+  const [workingHoursRows, setWorkingHoursRows] = useState<WorkingHour[]>([])
+  const [closureRows, setClosureRows] = useState<GarageClosure[]>([])
   const [workingDay, setWorkingDay] = useState('MONDAY')
   const [openTime, setOpenTime] = useState('')
   const [closeTime, setCloseTime] = useState('')
@@ -90,6 +93,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [reportFromDate, setReportFromDate] = useState(() => { const date = new Date(); date.setDate(date.getDate() - 29); return date.toLocaleDateString('en-CA') })
   const [reportToDate, setReportToDate] = useState(() => new Date().toLocaleDateString('en-CA'))
   const [reportLoading, setReportLoading] = useState(false)
+  const [reportTransactions, setReportTransactions] = useState<Page<RevenueTransaction> | null>(null)
+  const [reportTransactionPage, setReportTransactionPage] = useState(0)
+  const [reportPaymentStatus, setReportPaymentStatus] = useState('ALL')
   const [invoiceRows, setInvoiceRows] = useState<Invoice[]>([])
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [invoicePaymentsRows, setInvoicePaymentsRows] = useState<InvoicePayment[]>([])
@@ -180,13 +186,36 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   }, [garageId, section, reportFromDate, reportToDate])
 
   useEffect(() => {
+    if (!garageId || section !== 'Reports' || !reportFromDate || !reportToDate || reportFromDate > reportToDate) {
+      setReportTransactions(null)
+      return
+    }
+    let cancelled = false
+    garageApi.revenueTransactions(garageId, reportFromDate, reportToDate, reportTransactionPage, 20, reportPaymentStatus)
+      .then(page => { if (!cancelled) setReportTransactions(page) })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Revenue transactions are unavailable') })
+    return () => { cancelled = true }
+  }, [garageId, section, reportFromDate, reportToDate, reportTransactionPage, reportPaymentStatus])
+
+  useEffect(() => {
     if (!garageId || section !== 'Settings') return
     let cancelled = false
     garageApi.garage(garageId).then(row => { if (!cancelled) { setGarageName(row.name || ''); setGaragePhone(row.phone || ''); setGarageEmail(row.email || '') } }).catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load garage profile') })
     garageApi.garageServices(garageId, false).then(rows => { if (!cancelled) setServiceRows(rows) }).catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load services') })
     garageApi.capabilities(garageId).then(rows => { if (!cancelled) setCapabilities(rows) }).catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load capabilities') })
+    garageApi.garageCapacity(garageId).then(row => { if (!cancelled) { setCapacity(String(row.serviceBays)); setCapacityLoaded(true) } }).catch(e => { if (!cancelled) { setCapacityLoaded(false); setError(e instanceof Error ? e.message : 'Unable to load garage capacity') } })
+    garageApi.workingHours(garageId).then(rows => { if (!cancelled) setWorkingHoursRows(rows) }).catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load working hours') })
+    garageApi.garageClosures(garageId).then(rows => { if (!cancelled) setClosureRows(rows) }).catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load garage closures') })
     return () => { cancelled = true }
   }, [garageId, section])
+
+  useEffect(() => {
+    const selected = workingHoursRows.find(row => row.day === workingDay)
+    if (!selected) return
+    setDayClosed(selected.closed)
+    setOpenTime(selected.openTime || '')
+    setCloseTime(selected.closeTime || '')
+  }, [workingDay, workingHoursRows])
 
   useEffect(() => {
     if (!garageId || !['Invoices','Payments','Work Orders'].includes(section)) return
@@ -431,10 +460,12 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       <div className="workflow-actions">{button('Save service',async()=>{const saved=await garageApi.saveGarageService(garageId!,serviceType,{category:serviceCategory,displayName:serviceName,durationMinutes:Number(serviceDuration),basePrice:Number(servicePrice),active:serviceActive});setServiceRows(await garageApi.garageServices(garageId!,false));return saved})}{button('Refresh services',async()=>{const rows=await garageApi.garageServices(garageId!,false);setServiceRows(rows);return rows})}{button('Set service active',async()=>{const saved=await garageApi.setGarageServiceActive(garageId!,serviceType,serviceActive);setServiceRows(await garageApi.garageServices(garageId!,false));return saved})}</div>
       {serviceRows.map((row:any)=><div className="workflow-row" key={row.id}><b>{row.displayName}</b><span>{row.serviceType} · {row.durationMinutes} min · {row.active?'Active':'Inactive'}</span><button type="button" onClick={()=>{setServiceType(row.serviceType);setServiceCategory(row.category);setServiceName(row.displayName);setServiceDuration(String(row.durationMinutes));setServicePrice(String(row.basePrice));setServiceActive(row.active)}}>Edit</button></div>)}
     </section>
-    <section className="panel workflow-panel"><h2>Capacity and working hours</h2><p className="workflow-hint">The current backend exposes write endpoints but no read endpoints for capacity or working hours. Existing values are intentionally not guessed. Enter the exact values you want to save.</p>{field('Service bays',capacity,setCapacity,'number')}{button('Save capacity',()=>garageApi.setGarageCapacity(garageId!,Number(capacity)),!capacity || Number(capacity) < 1)}
-      <div className="workflow-grid">{select('Day',workingDay,setWorkingDay,['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'])}{field('Opens',openTime,setOpenTime,'time')}{field('Closes',closeTime,setCloseTime,'time')}<label className="module-field">Closed<input type="checkbox" checked={dayClosed} onChange={e=>setDayClosed(e.target.checked)}/></label></div>{button('Save working hours',()=>garageApi.setWorkingHours(garageId!,workingDay,{openTime:dayClosed?undefined:openTime,closeTime:dayClosed?undefined:closeTime,closed:dayClosed}),!dayClosed && (!openTime || !closeTime || openTime >= closeTime))}
+    <section className="panel workflow-panel"><h2>Capacity and working hours</h2><p className="workflow-hint">{capacityLoaded ? 'Current saved service-bay capacity is loaded from the backend.' : 'Capacity could not be loaded. You can enter a value and save it.'}</p><div className="workflow-grid">{field('Service bays',capacity,setCapacity,'number')}<div className="module-field"><span>Saved capacity</span><b>{capacityLoaded ? capacity + ' service bays' : 'Not loaded'}</b></div></div>{button('Save capacity',async()=>{const saved=await garageApi.setGarageCapacity(garageId!,Number(capacity));setCapacity(String(saved.serviceBays));setCapacityLoaded(true);return saved},!capacity || !Number.isInteger(Number(capacity)) || Number(capacity) < 1)}
+      <div className="workflow-grid">{select('Day',workingDay,setWorkingDay,['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'])}{field('Opens',openTime,setOpenTime,'time')}{field('Closes',closeTime,setCloseTime,'time')}<label className="module-field">Closed<input type="checkbox" checked={dayClosed} onChange={e=>setDayClosed(e.target.checked)}/></label></div>{button('Save working hours',async()=>{const saved=await garageApi.setWorkingHours(garageId!,workingDay,{openTime:dayClosed?undefined:openTime,closeTime:dayClosed?undefined:closeTime,closed:dayClosed});setWorkingHoursRows(rows=>[...rows.filter(row=>row.day!==saved.day),saved]);return saved},!dayClosed && (!openTime || !closeTime || openTime >= closeTime))}
+      <div className="workflow-row"><b>Configured working days</b><span>{workingHoursRows.filter(row=>!row.closed).length} open · {workingHoursRows.filter(row=>row.closed).length} closed</span></div>
     </section>
-    <section className="panel workflow-panel"><h2>Closures and capabilities</h2>{field('Closure date',closureDate,setClosureDate,'date')}{field('Reason',closureReason,setClosureReason)}{button('Add closure',()=>garageApi.addGarageClosure(garageId!,{closureDate,reason:closureReason || undefined}),!closureDate)}
+    <section className="panel workflow-panel"><h2>Closures and capabilities</h2>{field('Closure date',closureDate,setClosureDate,'date')}{field('Reason',closureReason,setClosureReason)}{button('Add closure',async()=>{const saved=await garageApi.addGarageClosure(garageId!,{closureDate,reason:closureReason || undefined});setClosureRows(rows=>[...rows.filter(row=>row.id!==saved.id),saved].sort((a,b)=>a.closureDate.localeCompare(b.closureDate)));return saved},!closureDate)}
+      {closureRows.length===0 ? <p className="workflow-hint">No upcoming or recorded closures were returned.</p> : closureRows.map(row=><div className="workflow-row" key={row.id}><b>{new Date(row.closureDate+'T00:00:00').toLocaleDateString('en-IN')}</b><span>{row.reason || 'No reason provided'}</span></div>)}
       {capabilities.map((cap:any)=><label className="workflow-row" key={cap.key}><span><b>{cap.name}</b><small>{cap.description}</small></span><input type="checkbox" checked={cap.enabled} onChange={e=>setCapabilities(rows=>rows.map(r=>r.key===cap.key?{...r,enabled:e.target.checked}:r))}/></label>)}
       {button('Save capabilities',async()=>{const rows=await garageApi.setCapabilities(garageId!,Object.fromEntries(capabilities.map((cap:any)=>[cap.key,{enabled:cap.enabled}])));setCapabilities(rows);return rows},capabilities.length===0)}
     </section>
@@ -453,6 +484,9 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       <div className="metric-card"><div className="metric-top"><span>Active job cards</span></div><div className="metric-value">{reportSummary ? reportSummary.activeJobCards : '—'}</div><div className="metric-foot"><span>{reportSummary ? reportSummary.totalJobCards + ' total job cards' : 'Unavailable'}</span></div></div>
     </div>
     <p className="workflow-hint">{reportRevenue ? 'Period: ' + reportRevenue.fromDate + ' to ' + reportRevenue.toDate : 'Revenue data is unavailable for your current permissions or this period.'}</p>
+    <div className="ops-section-heading"><div><h3>Revenue transactions</h3><p>Invoice-level collection and outstanding balances. All monetary API values are in paise.</p></div><label className="module-field ops-register-filter">Payment status<select value={reportPaymentStatus} onChange={event=>{setReportPaymentStatus(event.target.value);setReportTransactionPage(0)}}><option value="ALL">All statuses</option><option value="PAID">Paid</option><option value="PARTIALLY_PAID">Partially paid</option><option value="UNPAID">Unpaid</option></select></label></div>
+    {reportTransactions?.content.length ? <div className="ops-line-list">{reportTransactions.content.map(row=><div className="ops-line" key={row.invoiceId}><div><b>{row.customer?.name || 'Customer'} · {formatINR(row.invoiceTotal)}</b><small>Invoice {row.invoiceId.slice(0,8)} · Job card {row.jobCardId.slice(0,8)} · {new Date(row.invoiceDate).toLocaleDateString('en-IN')} · {row.status.replaceAll('_',' ')}</small><small>Collected {formatINR(row.amountCollected)} · Outstanding {formatINR(row.outstandingAmount)}{row.customer?.phone ? ' · '+row.customer.phone : ''}</small>{row.payments?.length ? <small>{row.payments.length} payment(s): {row.payments.map(payment=>formatINR(payment.amount)+' '+payment.method).join(' · ')}</small> : null}</div></div>)}</div> : <div className="ops-empty compact">{reportLoading ? 'Loading transactions…' : 'No revenue transactions found for this period and filter.'}</div>}
+    <div className="ops-pagination"><button type="button" className="button button-secondary" disabled={!reportTransactions || reportTransactionPage<=0} onClick={()=>setReportTransactionPage(page=>Math.max(0,page-1))}>Previous</button><span>Page {reportTransactionPage+1}{reportTransactions?.totalPages ? ' of '+reportTransactions.totalPages : ''} · {reportTransactions?.totalElements ?? 0} transactions</span><button type="button" className="button button-secondary" disabled={!reportTransactions || reportTransactions.last || reportTransactionPage+1>=reportTransactions.totalPages} onClick={()=>setReportTransactionPage(page=>page+1)}>Next</button></div>
   </section>
   else if (section === 'Bookings') panel = <section className="panel workflow-panel"><h2>Booking lookup</h2><p>Search a booking by its reference. The booking queue is available in the Bookings workspace.</p>{field('Booking ID',bookingId,setBookingId)}<div className="workflow-actions">{button('Load booking',()=>garageApi.booking(garageId!,bookingId),!bookingId)}{button('Confirm booking',()=>garageApi.updateBookingStatus(garageId!,bookingId,'CONFIRMED'),!bookingId)}{button('Cancel booking',()=>garageApi.updateBookingStatus(garageId!,bookingId,'CANCELLED'),!bookingId)}{button('Mark completed',()=>garageApi.updateBookingStatus(garageId!,bookingId,'COMPLETED'),!bookingId)}</div>{field('New start time',transferSchedule,setTransferSchedule,'datetime-local')}{button('Reschedule booking',()=>garageApi.rescheduleBooking(garageId!,bookingId,transferSchedule),!bookingId || !transferSchedule)}</section>
 

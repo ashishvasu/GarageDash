@@ -115,6 +115,19 @@ export type JobCard = { id: string; garageId: string; bookingId?: string; custom
 export type Page<T> = { content: T[]; page?: number; number?: number; size: number; totalElements: number; totalPages: number; hasNext?: boolean; last?: boolean; first?: boolean }
 export type DashboardSummary = { totalJobCards: number; activeJobCards: number; todaysBookings: number; upcomingBookings: number; pendingBookingRequests: number; totalCustomers: number; totalVehiclesServiced: number; revenueCollected: number; outstandingPayments: number; pendingInvoices: number; lowStockInventory: number; asOfDate: string }
 export type DashboardRevenue = { fromDate: string; toDate: string; totalRevenue: number; totalCollected: number; outstanding: number; invoiceCount: number; paidInvoiceCount: number }
+export type RevenueTransaction = {
+  invoiceId: string
+  jobCardId: string
+  customer: { id: string; name: string; phone?: string }
+  invoiceDate: string
+  status: string
+  invoiceTotal: number
+  amountCollected: number
+  outstandingAmount: number
+  payments: { id: string; amount: number; method: string; reference?: string; paidAt: string }[]
+}
+export type GarageCapacity = { id: string; serviceBays: number }
+export type GarageClosure = { id: string; closureDate: string; reason?: string }
 export type Invoice = { id: string; garageId: string; jobCardId: string; quoteId?: string; status: 'DRAFT'|'ISSUED'|'PARTIALLY_PAID'|'PAID'|'CANCELLED'; subtotal: number; discount: number; tax: number; pickupDropCharges: number; total: number; amountPaid: number; notes?: string; createdAt: string; updatedAt: string }
 export type InvoicePayment = { id: string; invoiceId: string; amount: number; method: string; reference?: string; paidAt: string }
 export type WorkOrderItem = { id: string; workOrderId: string; estimateItemId?: string; quoteItemId?: string; type: 'LABOUR'|'PART'|'SERVICE'|'OTHER'; description: string; stockItemId?: string; plannedQuantity: number; actualQuantity: number; unitPrice: number; discount: number; tax: number; technicianNotes?: string; completedAt?: string }
@@ -140,6 +153,11 @@ export const garageApi = {
   garage: (id: string) => apiRequest<Garage>(`/api/v1/garages/${id}`),
   dashboardSummary: (id: string, date?: string) => apiRequest<DashboardSummary>(`/api/v1/garages/${id}/dashboard/summary${date ? `?date=${date}` : ''}`),
   dashboardRevenue: (id: string, from: string, to: string) => apiRequest<DashboardRevenue>(`/api/v1/garages/${id}/dashboard/revenue?from=${from}&to=${to}`),
+  revenueTransactions: (id: string, from: string, to: string, page = 0, size = 20, paymentStatus?: string) => {
+    const params = new URLSearchParams({ from, to, page: String(page), size: String(size) })
+    if (paymentStatus && paymentStatus !== 'ALL') params.set('paymentStatus', paymentStatus)
+    return apiRequest<Page<RevenueTransaction>>(`/api/v1/garages/${id}/dashboard/revenue/transactions?${params.toString()}`)
+  },
   dashboardRecentBookings: (id: string, limit = 8) => apiRequest<{ bookings: DashboardBooking[] }>(`/api/v1/garages/${id}/dashboard/recent-bookings?limit=${limit}`),
   dashboardRecentJobCards: (id: string, limit = 8) => apiRequest<{ jobCards: DashboardJobCard[] }>(`/api/v1/garages/${id}/dashboard/recent-job-cards?limit=${limit}`),
   capabilities: (id: string) => apiRequest<Capability[]>(`/api/v1/garages/${id}/capabilities`),
@@ -189,7 +207,10 @@ export const garageApi = {
   garageServices: (garageId: string, activeOnly = true) => apiRequest<GarageService[]>(`/api/v1/garages/${garageId}/configuration/services?activeOnly=${activeOnly}`),
   saveGarageService: (garageId: string, serviceType: GarageServiceType, request: { category: string; displayName: string; durationMinutes: number; basePrice: number; active: boolean }) => apiRequest<GarageService>(`/api/v1/garages/${garageId}/configuration/services/${serviceType}`, { method: 'PUT', body: JSON.stringify(request) }),
   setGarageServiceActive: (garageId: string, serviceType: GarageServiceType, active: boolean) => apiRequest<GarageService>(`/api/v1/garages/${garageId}/configuration/services/${serviceType}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
-  setGarageCapacity: (garageId: string, serviceBays: number) => apiRequest<{ id: string; serviceBays: number }>(`/api/v1/garages/${garageId}/configuration/capacity`, { method: 'PUT', body: JSON.stringify({ serviceBays }) }),
+  garageCapacity: (garageId: string) => apiRequest<GarageCapacity>(`/api/v1/garages/${garageId}/configuration/capacity`),
+  setGarageCapacity: (garageId: string, serviceBays: number) => apiRequest<GarageCapacity>(`/api/v1/garages/${garageId}/configuration/capacity`, { method: 'PUT', body: JSON.stringify({ serviceBays }) }),
+  workingHours: (garageId: string) => apiRequest<WorkingHour[]>(`/api/v1/garages/${garageId}/configuration/working-hours`),
+  garageClosures: (garageId: string) => apiRequest<GarageClosure[]>(`/api/v1/garages/${garageId}/configuration/closures`),
   setWorkingHours: (garageId: string, day: string, request: { openTime?: string; closeTime?: string; closed: boolean }) => apiRequest<WorkingHour>(`/api/v1/garages/${garageId}/configuration/working-hours/${day}`, { method: 'PUT', body: JSON.stringify(request) }),
   addGarageClosure: (garageId: string, request: { closureDate: string; reason?: string }) => apiRequest<{ id: string; closureDate: string; reason?: string }>(`/api/v1/garages/${garageId}/configuration/closures`, { method: 'POST', body: JSON.stringify(request) }),
   updateGarage: (garageId: string, request: Partial<Pick<Garage, 'name'|'phone'|'email'|'addressLine1'|'addressLine2'|'city'|'state'|'pincode'>>) => apiRequest<Garage>(`/api/v1/garages/${garageId}`, { method: 'PATCH', body: JSON.stringify(request) }),
