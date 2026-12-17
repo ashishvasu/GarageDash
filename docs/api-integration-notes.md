@@ -56,12 +56,16 @@ Implementation requirement: use an in-memory access-token session and `credentia
 4. Add typed request/response contracts and API tests.
 5. Replace sample data only after the end-to-end flow is verified.
 
-## Known integration gaps to resolve
+## Verified reporting and configuration contracts (backend PR #162)
 
-- The dashboard needs a bookings collection endpoint; the reviewed `BookingController` exposes detail and mutation routes, but not a list route. Check for a separate query controller before implementation.
-- Invoice and payment collection/list endpoints need to be verified; the reviewed `InvoiceController` exposes invoice detail and per-invoice payment routes.
-- The current Job Card list requires a `status` query parameter. The UI must support the backend's canonical statuses and pagination rather than assume one unfiltered list.
-- The older integration guide and current authentication implementation need documentation reconciliation in the backend repository. GarageDash will follow the code until the backend docs are updated.
+- `GET /api/v1/garages/{garageId}/dashboard/summary` returns dashboard summary metrics.
+- `GET /api/v1/garages/{garageId}/dashboard/revenue?from={date}&to={date}` returns server-calculated revenue, collected, outstanding and invoice counts for inclusive calendar dates in Asia/Kolkata.
+- `GET /api/v1/garages/{garageId}/dashboard/revenue/transactions?from={date}&to={date}&page=0&size=20` returns a paginated invoice-level drill-down with customer summary and individual payments. Optional `paymentStatus` values are `PAID`, `PARTIALLY_PAID` and `UNPAID`.
+- `GET /api/v1/garages/{garageId}/invoices` and `GET /api/v1/garages/{garageId}/work-orders` support pagination, status, search and inclusive `fromDate`/`toDate` filters.
+- `GET /api/v1/garages/{garageId}/configuration/capacity` reads configured service-bay capacity. A garage without configured capacity returns the backend's not-configured response.
+- `GET /api/v1/garages/{garageId}/configuration/working-hours` returns all weekdays; unconfigured days are represented as closed and are not persisted by the read.
+- `GET /api/v1/garages/{garageId}/configuration/closures` returns configured closure dates.
+- The garage booking list, quote GET-by-ID, garage-wide transfer list and pickup/drop pricing read are still not available in the verified contracts.
 
 ## Current frontend state (feat/garagedash-live-api)
 
@@ -69,7 +73,7 @@ Implementation requirement: use an in-memory access-token session and `credentia
 
 - Authentication: login, refresh-cookie restoration, one refresh attempt after 401, logout and expired-session routing.
 - Garage workspace: garage profile and capability retrieval; profile update, capability toggles, service configuration, service activation, service-bay capacity, working hours and closure creation.
-- Dashboard: live paginated job-card totals/recent records, active job-card totals, customer and inventory data. Dashboard data is limited to endpoints actually exposed by the backend; there is no aggregate dashboard/report endpoint.
+- Dashboard and reports: live dashboard summary and revenue aggregates, plus a paginated invoice-level revenue drill-down with payment details. Amounts are converted from paise to INR at the UI boundary.
 - Bookings: staff front-desk create using configured services and availability slots; lookup by ID; confirm/cancel/complete/no-show; reschedule; create a job card from a confirmed booking. No garage-wide booking list endpoint exists.
 - Job cards: multi-status paginated list, detail, standalone create, create from booking, diagnosis/work-performed/technician-note update and allowed status transitions.
 - Inspections: create, retrieve, add/update checklist findings and complete.
@@ -85,7 +89,7 @@ Implementation requirement: use an in-memory access-token session and `credentia
 
 ### Backend collection/read-model gaps (do not fabricate)
 
-The current backend does not expose garage-wide collection endpoints for bookings, work orders, quotes, invoices, payments or vehicle transfers. Quote has no GET-by-ID endpoint. Configuration exposes service reads but does not expose GET endpoints for capacity, working hours, closures or pickup/drop pricing. There is no consolidated dashboard, revenue or reporting endpoint. The UI therefore uses contextual IDs for these workflows and clearly identifies unavailable aggregate views.
+The current backend still does not expose garage-wide collection endpoints for bookings, quotes or vehicle transfers; quote has no GET-by-ID endpoint, and pickup/drop pricing has no verified read endpoint. Invoice and work-order collections and dashboard revenue reports are available. Capacity, working hours and closure read endpoints are available and are now hydrated by Settings. The UI must continue to use contextual IDs and explicit unavailable states for the remaining unsupported collections.
 
 ### Backend endpoints outside GarageDash staff scope
 
@@ -100,8 +104,9 @@ Customer-only booking/quote/estimate/invoice/transfer-intent and platform-fee fl
 - Do not create fake rows, totals or analytics to fill absent collection endpoints.
 - Verify the production build and test each flow with a garage account that has the required permissions and enabled capabilities.
 Known remaining frontend work:
-- Add complete contextual job-card workflows for inspection → estimate/quote → work order → invoice/payment.
-- Surface vehicle update/status and customer profile update forms.
-- Surface inventory consume/movement history and staff/customer action details cleanly.
-- Implement garage settings UI using the available configuration endpoints.
-- Add API contract/component tests and verify all actions under each permission/capability combination.
+- Complete the contextual job-card workflow from inspection through estimate/quote, work order, invoice and payment, with durable links and refreshed server state.
+- Surface vehicle update/status and customer profile update forms consistently.
+- Improve inventory consume/movement history and staff/customer action details.
+- Add calendar/query-state support for bookings without inventing unsupported server-side filters.
+- Add API contract/component tests and verify actions under each permission/capability combination.
+- Complete live browser smoke tests against representative garage accounts.
