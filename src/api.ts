@@ -3,7 +3,7 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, ''
 export class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError' } }
 
 export type AuthSession = { accessToken: string; tokenType: string; expiresInSeconds: number }
-export type JwtClaims = { sub: string; userId?: string; customerId?: string; garageIds?: string[]; roles?: string[]; permissions?: string[]; exp?: number }
+export type JwtClaims = { sub: string; userId?: string; customerId?: string; customerId?: string; garageIds?: string[]; roles?: string[]; permissions?: string[]; exp?: number }
 
 let accessToken: string | null = null
 let refreshPromise: Promise<boolean> | null = null
@@ -258,4 +258,35 @@ export const garageApi = {
   vehicleTransfer: (garageId: string, transferId: string) => apiRequest<unknown>(`/api/v1/garages/${garageId}/vehicle-transfers/${transferId}`),
   jobCardTransfers: (garageId: string, jobCardId: string) => apiRequest<unknown[]>(`/api/v1/garages/${garageId}/job-cards/${jobCardId}/vehicle-transfers`),
   transitionVehicleTransfer: (garageId: string, transferId: string, request: unknown) => apiRequest<unknown>(`/api/v1/garages/${garageId}/vehicle-transfers/${transferId}/transition`, { method: 'POST', body: JSON.stringify(request) }),
+}
+
+export type GarageApplicationStatus = 'DRAFT'|'PENDING_VERIFICATION'|'UNDER_REVIEW'|'VERIFIED'|'REJECTED'
+export type GarageApplication = { id: string; customerId: string; name: string; phone: string; email?: string; city?: string; state?: string; status: GarageApplicationStatus; rejectionReason?: string; createdGarageId?: string }
+export async function requestCustomerRegistrationOtp(request: { name: string; phone: string; email?: string; password: string }) {
+  return apiRequest<{ registrationId: string }>('/api/v1/customers/register/otp', { method: 'POST', body: JSON.stringify({ ...request, email: request.email || undefined }) })
+}
+export async function verifyCustomerRegistrationOtp(registrationId: string, otp: string) {
+  return apiRequest<AuthSession>('/api/v1/customers/register/verify', { method: 'POST', body: JSON.stringify({ registrationId, otp }) })
+}
+export async function createGarageApplication(request: { name: string; phone: string; email?: string; addressLine1: string; addressLine2?: string; city: string; state: string; pincode: string; latitude?: number; longitude?: number }) {
+  return apiRequest<GarageApplication>('/api/v1/customers/me/garage-applications', { method: 'POST', body: JSON.stringify(request) })
+}
+export async function listGarageApplications() {
+  return apiRequest<GarageApplication[]>('/api/v1/customers/me/garage-applications')
+}
+export async function submitGarageApplicationDocuments(applicationId: string, files: Record<'garageRegistration'|'ownerIdentity'|'addressProof'|'taxDocument', File>) {
+  const form = new FormData()
+  form.append('garageRegistration', files.garageRegistration)
+  form.append('ownerIdentity', files.ownerIdentity)
+  form.append('addressProof', files.addressProof)
+  form.append('taxDocument', files.taxDocument)
+  const headers = new Headers()
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  const response = await fetch(`${API_BASE_URL}/api/v1/customers/me/garage-applications/${applicationId}/submit`, { method: 'POST', headers, body: form, credentials: 'include' })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { message?: string; error?: string } | null
+    throw new ApiError(response.status === 403 ? 'You do not have permission to submit this application.' : payload?.message || payload?.error || `Request failed (${response.status})`, response.status)
+  }
+  clearGetRequestCache()
+  return response.json() as Promise<GarageApplication>
 }
