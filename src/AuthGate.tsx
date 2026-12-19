@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { getApiBaseUrl, login, logout, restoreSession, setSessionExpiredHandler, type JwtClaims } from './api'
 import { BrandLogo } from './brand'
+import GarageOnboarding from './GarageOnboarding'
 import { LogIn, ShieldCheck } from 'lucide-react'
 
 export default function AuthGate({ children }: { children: (session: JwtClaims, onLogout: () => Promise<void>) => React.ReactNode }) {
@@ -34,6 +35,8 @@ export default function AuthGate({ children }: { children: (session: JwtClaims, 
     {error && <div className="auth-error">{error}</div>}
     <button className="button button-primary auth-submit" disabled={submitting || !getApiBaseUrl()}><LogIn size={17}/>{submitting ? 'Signing in…' : 'Sign in'}</button>
     <small className="auth-security">Secure sign-in · Refresh token stored in an HttpOnly cookie</small>
+    <button className="onboarding-link" type="button" onClick={() => setSession({ sub: '', roles: [], garageIds: [] })}>New to GaragePilot? Create an account</button>
   </form></div>
+  if (!(session.garageIds?.length)) return <GarageOnboarding session={session} onSessionReady={setSession} onLogout={signOut}/>
   return <>{children(session, signOut)}</>
 }

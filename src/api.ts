@@ -3,7 +3,7 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, ''
 export class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError' } }
 
 export type AuthSession = { accessToken: string; tokenType: string; expiresInSeconds: number }
-export type JwtClaims = { sub: string; userId?: string; garageIds?: string[]; roles?: string[]; permissions?: string[]; exp?: number }
+export type JwtClaims = { sub: string; userId?: string; customerId?: string; garageIds?: string[]; roles?: string[]; permissions?: string[]; exp?: number }
 
 let accessToken: string | null = null
 let refreshPromise: Promise<boolean> | null = null
