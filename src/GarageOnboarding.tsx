@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, FileUp, MapPin, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from './brand'
 import {
-  createGarageApplication, decodeAccessToken, getApiBaseUrl, listGarageApplications, loginWithGoogle, requestCustomerRegistrationOtp,
+  createGarageApplication, getApiBaseUrl, listGarageApplications, loginWithGoogle, requestCustomerRegistrationOtp,
   restoreSession, setAccessToken, submitGarageApplicationDocuments, verifyCustomerRegistrationOtp,
   type GarageApplication,
 } from './api'

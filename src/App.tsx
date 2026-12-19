@@ -4,7 +4,7 @@ import ModuleWorkspace from './ModuleWorkspace'
 import OperationsWorkspace from './OperationsWorkspace'
 import { BrandLogo } from './brand'
 import {
-  Activity, ArrowRight, ArrowUpRight, CalendarDays,
+  Activity, ArrowRight, ArrowUpRight, CalendarDays, Crown,
   CarFront, ChevronDown, ChevronRight, CircleHelp, ClipboardCheck,
   Clock3, Gauge, LayoutDashboard, Menu,
   Package, Plus, Search, Settings, ShieldCheck, Users, Wrench,
