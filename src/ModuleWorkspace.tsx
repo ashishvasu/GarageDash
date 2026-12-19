@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { garageApi, type JobCard, type Customer, type Vehicle, type Booking, type BookingStatus, type GarageService, type GarageServiceType, type AvailabilitySlot } from './api'
 import JobCardLifecycle from './operations/JobCardLifecycle'
-import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp } from 'lucide-react'
+import { ArrowRight, Plus, Search, SlidersHorizontal, X, Eye, CalendarDays, Users, CarFront, Wrench, FileText, CreditCard, Package, Truck, ShieldCheck, ChartNoAxesCombined, Settings, CircleHelp, LockKeyhole, Crown } from 'lucide-react'
 
 type RecordItem = { id: string; title: string; subtitle: string; detail: string; status: string; amount?: string; resourceId?: string; customerId?: string }
 type JobCardResource = { kind: string; id: string; status?: string }
@@ -38,6 +38,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
   const [liveRecords, setLiveRecords] = useState<RecordItem[] | null>(null)
   const [inventoryPage, setInventoryPage] = useState(0)
   const [inventoryHasMore, setInventoryHasMore] = useState(false)
+  const [inventoryCapabilityEnabled, setInventoryCapabilityEnabled] = useState<boolean | null>(null)
   const [bookingPage, setBookingPage] = useState(0)
   const [bookingHasMore, setBookingHasMore] = useState(false)
   const [customerPage, setCustomerPage] = useState(0)
@@ -122,7 +123,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
     let cancelled = false
     setLiveRecords(null)
     setNextJobCardPage(1); setJobCardsHaveMore(false)
-    setInventoryPage(0); setInventoryHasMore(false); setBookingPage(0); setBookingHasMore(false)
+    setInventoryPage(0); setInventoryHasMore(false); setInventoryCapabilityEnabled(null); setBookingPage(0); setBookingHasMore(false)
     setSelected(null); setDetailJob(null); setBookingRecord(null); setBookingCustomer(null); setBookingVehicle(null); setCreating(false)
     setError('')
     if (!garageId || !liveSections.includes(section)) return
@@ -143,6 +144,11 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         return vehicles.map(vehicle => ({ id: vehicle.id, customerId: customer.id, title: vehicle.registrationNumber, subtitle: customer.name + ' · ' + vehicle.make + ' ' + vehicle.model, detail: [vehicle.variant, vehicle.fuelType, vehicle.manufacturingYear].filter(Boolean).join(' · ') || 'Vehicle profile', status: vehicle.active ? 'ACTIVE' : 'INACTIVE' }))
       }
       if (section === 'Inventory') {
+        const capabilities = await garageApi.capabilities(garageId)
+        const inventoryCapability = capabilities.find(capability => capability.key === 'INVENTORY')
+        const enabled = inventoryCapability?.enabled === true
+        setInventoryCapabilityEnabled(enabled)
+        if (!enabled) return []
         const page = await garageApi.inventory(garageId, 0, 20)
         setInventoryPage(page.number ?? page.page ?? 0); setInventoryHasMore(page.hasNext ?? !page.last)
         return page.content.map(row => ({ id: row.id, title: row.name, subtitle: [row.sku, row.brand, row.category].filter(Boolean).join(' · '), detail: 'Reorder level: ' + row.reorderLevel, status: row.quantityOnHand <= row.reorderLevel ? 'LOW STOCK' : 'IN STOCK', amount: row.quantityOnHand + ' units' }))
@@ -610,7 +616,20 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         {mutationError && <div className="api-banner api-banner-error">{mutationError}</div>}
         {mutationMessage && <div className="module-demo-note">{mutationMessage}</div>}
       </div>
-    </div> : section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
+    </div> : section === 'Inventory' && inventoryCapabilityEnabled === false ? (
+      <section className="premium-feature-panel">
+        <div className="premium-feature-icon"><LockKeyhole size={25}/></div>
+        <span className="premium-feature-eyebrow"><Crown size={14}/> PREMIUM FEATURE</span>
+        <h2>Unlock Inventory Management</h2>
+        <p>Inventory management is not enabled for your garage's current plan. Upgrade to GaragePilot Premium to manage stock, track parts usage, record stock movements and receive low-stock alerts.</p>
+        <div className="premium-feature-list">
+          <span><Package size={15}/> Parts and stock management</span>
+          <span><ChartNoAxesCombined size={15}/> Stock movement and consumption history</span>
+          <span><ShieldCheck size={15}/> Reorder-level monitoring</span>
+        </div>
+        <div className="premium-feature-footnote">Contact GaragePilot support or your account administrator to upgrade your plan.</div>
+      </section>
+ : section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
       <div className="module-shortcuts">{(section === 'Settings'
         ? [['Garage profile','Business details, contact information and address'],['Services & pricing','Configure services offered by this garage'],['Working hours & capacity','Set operating hours, closures and slot capacity'],['Team & permissions','Manage team access and role permissions']]
         : section === 'Help & Support'
