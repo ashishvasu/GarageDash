@@ -41,31 +41,53 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [dashboardJobs, setDashboardJobs] = useState<DashboardJobCard[]>([])
   const [dashboardBookings, setDashboardBookings] = useState<DashboardBooking[]>([])
   const [dashboardInventory, setDashboardInventory] = useState<StockItem[]>([])
+  const [inventoryEnabled, setInventoryEnabled] = useState(false)
+  const [showBackendToast, setShowBackendToast] = useState(false)
   useEffect(() => {
     let cancelled = false
     setDashboardSummary(null); setDashboardJobs([]); setDashboardBookings([]); setDashboardInventory([])
+    setInventoryEnabled(false)
     if (!garageId) { setDashboardLoading(false); return }
     setDashboardLoading(true); setDashboardError('')
-    Promise.allSettled([
-      garageApi.dashboardSummary(garageId),
-      garageApi.dashboardRecentJobCards(garageId, 8),
-      garageApi.dashboardRecentBookings(garageId, 8),
-      garageApi.lowStock(garageId),
-    ]).then(([summaryResult, jobsResult, bookingsResult, inventoryResult]) => {
+    const loadDashboard = async () => {
+      const [capabilitiesResult, summaryResult, jobsResult, bookingsResult] = await Promise.allSettled([
+        garageApi.capabilities(garageId),
+        garageApi.dashboardSummary(garageId),
+        garageApi.dashboardRecentJobCards(garageId, 8),
+        garageApi.dashboardRecentBookings(garageId, 8),
+      ])
       if (cancelled) return
       const failures: string[] = []
+      const enabled = capabilitiesResult.status === 'fulfilled'
+        && capabilitiesResult.value.some(capability => capability.key === 'INVENTORY' && capability.enabled)
+      setInventoryEnabled(enabled)
       if (summaryResult.status === 'fulfilled') setDashboardSummary(summaryResult.value)
       else failures.push('Dashboard summary is unavailable')
       if (jobsResult.status === 'fulfilled') setDashboardJobs(jobsResult.value.jobCards ?? [])
       else failures.push('Recent job cards are unavailable')
       if (bookingsResult.status === 'fulfilled') setDashboardBookings(bookingsResult.value.bookings ?? [])
       else failures.push('Recent bookings are unavailable')
-      if (inventoryResult.status === 'fulfilled') setDashboardInventory(inventoryResult.value)
-      else failures.push('Inventory watch is unavailable')
-      setDashboardError(failures.join('. '))
-    }).finally(() => { if (!cancelled) setDashboardLoading(false) })
+      if (enabled) {
+        try {
+          const inventory = await garageApi.lowStock(garageId)
+          if (!cancelled) setDashboardInventory(inventory)
+        } catch {
+          // Optional capability: do not surface access errors on the dashboard.
+        }
+      }
+      if (!cancelled) setDashboardError(failures.join('. '))
+    }
+    void loadDashboard().finally(() => { if (!cancelled) setDashboardLoading(false) })
     return () => { cancelled = true }
   }, [garageId])
+
+  useEffect(() => {
+    if (!garage?.id) return
+    setShowBackendToast(true)
+    const timeout = window.setTimeout(() => setShowBackendToast(false), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [garage?.id])
+
   useEffect(() => {
     const membershipIds = session.garageIds ?? []
     if (!membershipIds.includes(activeGarageId)) setActiveGarageId(membershipIds[0] ?? '')
@@ -126,7 +148,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         {['WORKSPACE', 'BUSINESS', 'OPERATIONS'].map(group => (
           <div className="nav-group" key={group}>
             <p className="nav-heading">{group}</p>
-            {navItems.filter(item => item.group === group).map(item => {
+            {navItems.filter(item => item.group === group && (item.label !== 'Inventory' || inventoryEnabled)).map(item => {
               const Icon = item.icon
               return <button key={item.label} onClick={() => { setActive(item.label); setMobileOpen(false) }} className={`nav-link ${active === item.label ? 'active' : ''}`}>
                 <Icon size={18}/><span>{item.label}</span>
@@ -165,7 +187,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
 
       <div className="content-wrap">
         {garageError && <div className="api-banner api-banner-error">{garageError}</div>}
-        {!garageError && garage && <div className="api-banner"><span className="live-dot"/> Connected to live backend · {garage.name}</div>}
+        {showBackendToast && !garageError && garage && <div className="backend-connected-toast" role="status"><span className="live-dot"/> Connected to live backend · {garage.name}</div>}
         <section className="welcome-row">
           <div>
             <div className="eyebrow"><span className="live-dot"/> {todayLabel}</div>
@@ -200,11 +222,11 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
                 <div className="job-main"><div className="job-title"><b>{job.vehicleRegistration || 'Vehicle not available'}</b><span>{job.status.replaceAll('_',' ')}</span></div><small>{job.customerName || 'Customer'} · {new Date(job.createdAt).toLocaleDateString('en-IN')}</small></div>
               </div>)}</div>}
           </div>
-          <div className="panel tasks-panel">
+          {inventoryEnabled && <div className="panel tasks-panel">
             <div className="panel-header"><div><h2>Inventory watch</h2><p>Stock levels from backend</p></div><span className="attention-count">{dashboardSummary ? dashboardSummary.lowStockInventory : dashboardInventory.length}</span></div>
             {dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).slice(0,5).map(item => <Attention key={item.id} icon={Package} title={item.name} detail={item.quantityOnHand + ' units remaining · reorder at ' + item.reorderLevel} action="View stock" onClick={() => setActive('Inventory')}/>)}
             {!dashboardLoading && dashboardInventory.length === 0 && <div className="empty-state">No low-stock items reported by the backend.</div>}
-          </div>
+          </div>}
         </section>
         <section className="panel" style={{padding:20,marginTop:20}}>
           <div className="panel-header"><div><h2>Upcoming bookings</h2><p>Recent appointments from the live booking schedule</p></div><button className="text-action" onClick={() => setActive('Bookings')}>Open booking desk <ArrowRight size={15}/></button></div>
