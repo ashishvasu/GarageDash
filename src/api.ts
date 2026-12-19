@@ -70,7 +70,7 @@ async function performApiRequest<T>(path: string, init: RequestInit = {}): Promi
       : (payload?.message || payload?.error || `Request failed (${response.status})`) + rateLimitHint
     throw new ApiError(message, response.status)
   }
-  if (response.status === 204 || response.status === 202) return undefined as T
+  if (response.status === 204) return undefined as T
   const result = await response.json() as T
   if (method !== 'GET') clearGetRequestCache()
   return result
