@@ -41,12 +41,12 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
   const [dashboardJobs, setDashboardJobs] = useState<DashboardJobCard[]>([])
   const [dashboardBookings, setDashboardBookings] = useState<DashboardBooking[]>([])
   const [dashboardInventory, setDashboardInventory] = useState<StockItem[]>([])
-  const [inventoryEnabled, setInventoryEnabled] = useState(false)
+  const [inventoryEnabled, setInventoryEnabled] = useState<boolean | null>(null)
   const [showBackendToast, setShowBackendToast] = useState(false)
   useEffect(() => {
     let cancelled = false
     setDashboardSummary(null); setDashboardJobs([]); setDashboardBookings([]); setDashboardInventory([])
-    setInventoryEnabled(false)
+    setInventoryEnabled(null)
     if (!garageId) { setDashboardLoading(false); return }
     setDashboardLoading(true); setDashboardError('')
     const loadDashboard = async () => {
@@ -148,7 +148,7 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
         {['WORKSPACE', 'BUSINESS', 'OPERATIONS'].map(group => (
           <div className="nav-group" key={group}>
             <p className="nav-heading">{group}</p>
-            {navItems.filter(item => item.group === group && (item.label !== 'Inventory' || inventoryEnabled)).map(item => {
+            {navItems.filter(item => item.group === group).map(item => {
               const Icon = item.icon
               return <button key={item.label} onClick={() => { setActive(item.label); setMobileOpen(false) }} className={`nav-link ${active === item.label ? 'active' : ''}`}>
                 <Icon size={18}/><span>{item.label}</span>
@@ -222,10 +222,16 @@ function App({ session, onLogout }: { session: JwtClaims; onLogout: () => Promis
                 <div className="job-main"><div className="job-title"><b>{job.vehicleRegistration || 'Vehicle not available'}</b><span>{job.status.replaceAll('_',' ')}</span></div><small>{job.customerName || 'Customer'} · {new Date(job.createdAt).toLocaleDateString('en-IN')}</small></div>
               </div>)}</div>}
           </div>
-          {inventoryEnabled && <div className="panel tasks-panel">
-            <div className="panel-header"><div><h2>Inventory watch</h2><p>Stock levels from backend</p></div><span className="attention-count">{dashboardSummary ? dashboardSummary.lowStockInventory : dashboardInventory.length}</span></div>
-            {dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).slice(0,5).map(item => <Attention key={item.id} icon={Package} title={item.name} detail={item.quantityOnHand + ' units remaining · reorder at ' + item.reorderLevel} action="View stock" onClick={() => setActive('Inventory')}/>)}
-            {!dashboardLoading && dashboardInventory.length === 0 && <div className="empty-state">No low-stock items reported by the backend.</div>}
+          {inventoryEnabled !== null && <div className="panel tasks-panel">
+            {inventoryEnabled ? <>
+              <div className="panel-header"><div><h2>Inventory watch</h2><p>Stock levels from backend</p></div><span className="attention-count">{dashboardSummary ? dashboardSummary.lowStockInventory : dashboardInventory.length}</span></div>
+              {dashboardInventory.filter(item => item.quantityOnHand <= item.reorderLevel).slice(0,5).map(item => <Attention key={item.id} icon={Package} title={item.name} detail={item.quantityOnHand + ' units remaining · reorder at ' + item.reorderLevel} action="View stock" onClick={() => setActive('Inventory')}/>)}
+              {!dashboardLoading && dashboardInventory.length === 0 && <div className="empty-state">No low-stock items reported by the backend.</div>}
+            </> : <div className="premium-dashboard-prompt">
+              <div className="premium-dashboard-icon"><Crown size={20}/></div>
+              <div><span className="premium-dashboard-eyebrow">PREMIUM FEATURE</span><h2>Inventory Management</h2><p>Upgrade to GaragePilot Premium to manage parts, track stock levels and receive reorder alerts.</p></div>
+              <button className="button button-secondary" onClick={() => setActive('Inventory')}>Explore premium <ArrowRight size={14}/></button>
+            </div>}
           </div>}
         </section>
         <section className="panel" style={{padding:20,marginTop:20}}>
