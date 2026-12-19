@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, FileUp, MapPin, ShieldCheck } from 'lucide-react'
 import { BrandLogo } from './brand'
 import {
-  createGarageApplication, getApiBaseUrl, listGarageApplications, requestCustomerRegistrationOtp,
+  createGarageApplication, decodeAccessToken, getApiBaseUrl, listGarageApplications, loginWithGoogle, requestCustomerRegistrationOtp,
   restoreSession, setAccessToken, submitGarageApplicationDocuments, verifyCustomerRegistrationOtp,
   type GarageApplication,
 } from './api'
@@ -30,6 +30,8 @@ export default function GarageOnboarding({ session, onSessionReady, onLogout }: 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const googleButtonRef = useRef<HTMLDivElement | null>(null)
+  const googleCredentialHandlerRef = useRef<(idToken: string) => void>(() => {})
 
   useEffect(() => {
     if (!session.customerId) return
@@ -40,6 +42,67 @@ export default function GarageOnboarding({ session, onSessionReady, onLogout }: 
       }
     }).catch(() => {})
   }, [session.customerId])
+
+  const handleGoogleCredential = async (idToken: string) => {
+    setError(''); setNotice(''); setLoading(true)
+    try {
+      const claims = await loginWithGoogle(idToken)
+      onSessionReady(claims)
+      if (claims.customerId) {
+        setStep('garage')
+        setNotice('Google account verified. Now add your garage details.')
+      } else {
+        throw new Error('Google sign-in succeeded but the account is missing customer access.')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Google sign-in failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+  googleCredentialHandlerRef.current = handleGoogleCredential
+
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+    if (!clientId || step !== 'register') return
+    const scriptId = 'google-identity-services'
+    const initialize = () => {
+      const google = (window as Window & { google?: { accounts?: { id?: {
+        initialize: (options: { client_id: string; callback: (response: { credential?: string }) => void }) => void
+        renderButton: (element: HTMLElement, options: Record<string, unknown>) => void
+      } } } }).google
+      if (!google?.accounts?.id || !googleButtonRef.current) return
+      google.accounts.id.initialize({
+        client_id: clientId,
+        callback: response => {
+          if (response.credential) googleCredentialHandlerRef.current(response.credential)
+        },
+      })
+      google.accounts.id.renderButton(googleButtonRef.current, {
+        type: 'standard', theme: 'outline', size: 'large', text: 'continue_with',
+        shape: 'rectangular', width: Math.min(googleButtonRef.current.clientWidth || 360, 400),
+        logo_alignment: 'left',
+      })
+    }
+    const existing = document.getElementById(scriptId) as HTMLScriptElement | null
+    const loaded = (window as Window & { google?: { accounts?: { id?: unknown } } }).google?.accounts?.id
+    if (loaded) { initialize(); return }
+    const script = existing || document.createElement('script')
+    if (!existing) {
+      script.id = scriptId
+      script.src = 'https://accounts.google.com/gsi/client'
+      script.async = true
+      script.defer = true
+      document.head.appendChild(script)
+    }
+    const failed = () => setError('Google sign-in could not load. Check your connection or use email and password.')
+    script.addEventListener('load', initialize)
+    script.addEventListener('error', failed)
+    return () => {
+      script.removeEventListener('load', initialize)
+      script.removeEventListener('error', failed)
+    }
+  }, [step])
 
   function updateRegistration(key: keyof Registration, value: string) { setRegistration(current => ({ ...current, [key]: value })) }
   function updateGarage(key: keyof GarageDetails, value: string) { setGarage(current => ({ ...current, [key]: value })) }
@@ -124,7 +187,7 @@ export default function GarageOnboarding({ session, onSessionReady, onLogout }: 
 
   const statusText = application?.status?.replaceAll('_', ' ') ?? 'Not submitted'
   return <div className="auth-screen onboarding-screen"><div className="auth-card onboarding-card">
-    <div className="onboarding-top"><BrandLogo/><button className="onboarding-signout" type="button" onClick={() => void onLogout()}>Sign out</button></div>
+    <div className="onboarding-top"><BrandLogo/>{session.customerId && <button className="onboarding-signout" type="button" onClick={() => void onLogout()}>Sign out</button>}</div>
     <div className="auth-heading"><span className="auth-icon"><ShieldCheck size={20}/></span><h1>Set up your garage workspace</h1><p>Create your account, apply as a garage owner and complete verification to access GarageDash.</p></div>
     <div className="onboarding-steps">{['Account','Garage details','Documents','Review'].map((label, index) => <div className={((step === 'register' || step === 'verify') ? index === 0 : step === 'garage' ? index === 1 : step === 'documents' ? index === 2 : index === 3) ? 'current' : ''} key={label}><span>{index + 1}</span>{label}</div>)}</div>
     {error && <div className="auth-error">{error}</div>}
@@ -135,7 +198,12 @@ export default function GarageOnboarding({ session, onSessionReady, onLogout }: 
       <label>Email address<input type="email" value={registration.email} onChange={e => updateRegistration('email', e.target.value)} autoComplete="email"/></label>
       <label>Create password<input type="password" value={registration.password} onChange={e => updateRegistration('password', e.target.value)} autoComplete="new-password" minLength={8} required/></label>
       <button className="button button-primary auth-submit" disabled={loading || !getApiBaseUrl()}>{loading ? 'Sending code…' : 'Create account & send OTP'} <ArrowRight size={16}/></button>
-    </form>}
+      <div className="onboarding-or"><span>OR SIGN UP WITH</span></div>
+      <div className="onboarding-google">
+        <div ref={googleButtonRef} className="onboarding-google-button" />
+        {!import.meta.env.VITE_GOOGLE_CLIENT_ID && <p>Google signup requires VITE_GOOGLE_CLIENT_ID in .env.local.</p>}
+      </div>
+    </form>
     {step === 'verify' && <form onSubmit={verifyOtp}>
       <p className="onboarding-help">Enter the six-digit WhatsApp verification code sent to {registration.phone}.</p>
       <label>Verification code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required/></label>

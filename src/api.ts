@@ -92,6 +92,15 @@ export function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
   return promise
 }
 
+export async function loginWithGoogle(idToken: string, phone?: string) {
+  const session = await apiRequest<AuthSession>('/api/v1/auth/oauth/google', {
+    method: 'POST',
+    body: JSON.stringify({ idToken, ...(phone ? { phone } : {}) }),
+  })
+  setAccessToken(session.accessToken)
+  return decodeAccessToken(session.accessToken)
+}
+
 export async function login(identifier: string, password: string) {
   const session = await apiRequest<AuthSession>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) })
   setAccessToken(session.accessToken)
