@@ -629,7 +629,7 @@ export default function ModuleWorkspace({ section, search, garageId, createSigna
         </div>
         <div className="premium-feature-footnote">Contact GaragePilot support or your account administrator to upgrade your plan.</div>
       </section>
- : section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
+    ) : section === 'Settings' || section === 'Help & Support' || section === 'Reports' ? (
       <div className="module-shortcuts">{(section === 'Settings'
         ? [['Garage profile','Business details, contact information and address'],['Services & pricing','Configure services offered by this garage'],['Working hours & capacity','Set operating hours, closures and slot capacity'],['Team & permissions','Manage team access and role permissions']]
         : section === 'Help & Support'
