@@ -203,7 +203,7 @@ export default function GarageOnboarding({ session, onSessionReady, onLogout }: 
         <div ref={googleButtonRef} className="onboarding-google-button" />
         {!import.meta.env.VITE_GOOGLE_CLIENT_ID && <p>Google signup requires VITE_GOOGLE_CLIENT_ID in .env.local.</p>}
       </div>
-    </form>
+    </form>}
     {step === 'verify' && <form onSubmit={verifyOtp}>
       <p className="onboarding-help">Enter the six-digit WhatsApp verification code sent to {registration.phone}.</p>
       <label>Verification code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required/></label>
