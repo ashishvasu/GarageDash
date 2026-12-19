@@ -85,6 +85,8 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   const [garagePhone, setGaragePhone] = useState('')
   const [garageEmail, setGarageEmail] = useState('')
   const [capabilities, setCapabilities] = useState<any[]>([])
+  const [billingCapabilityEnabled, setBillingCapabilityEnabled] = useState<boolean | null>(null)
+  const [paymentsCapabilityEnabled, setPaymentsCapabilityEnabled] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -218,7 +220,30 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   }, [workingDay, workingHoursRows])
 
   useEffect(() => {
+    if (!garageId || !['Invoices', 'Payments'].includes(section)) {
+      setBillingCapabilityEnabled(null)
+      setPaymentsCapabilityEnabled(null)
+      return
+    }
+    let cancelled = false
+    setBillingCapabilityEnabled(null)
+    setPaymentsCapabilityEnabled(null)
+    garageApi.capabilities(garageId).then(rows => {
+      if (cancelled) return
+      setBillingCapabilityEnabled(rows.some(row => row.key === 'BILLING' && row.enabled))
+      setPaymentsCapabilityEnabled(rows.some(row => row.key === 'PAYMENTS' && row.enabled))
+    }).catch(() => {
+      if (!cancelled) {
+        setBillingCapabilityEnabled(false)
+        setPaymentsCapabilityEnabled(false)
+      }
+    })
+    return () => { cancelled = true }
+  }, [garageId, section])
+
+  useEffect(() => {
     if (!garageId || !['Invoices','Payments','Work Orders'].includes(section)) return
+    if ((section === 'Invoices' || section === 'Payments') && billingCapabilityEnabled !== true) { setInvoiceRows([]); setListLoading(false); setListError(''); return }
     let cancelled = false
     setListLoading(true)
     setListError('')
@@ -235,7 +260,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
       if (!cancelled) setListError(error instanceof Error ? error.message : 'The operational list could not be loaded.')
     }).finally(() => { if (!cancelled) setListLoading(false) })
     return () => { cancelled = true }
-  }, [garageId, section, operationalPage, registerStatus])
+  }, [garageId, section, operationalPage, registerStatus, billingCapabilityEnabled])
 
 
   const loadJobContext = async (jobId: string, selectedGarageId: string) => {
@@ -300,7 +325,7 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
     try {
       const [fresh, payments] = await Promise.all([
         garageApi.invoice(selectedGarageId, invoice.id),
-        garageApi.invoicePayments(selectedGarageId, invoice.id),
+        paymentsCapabilityEnabled ? garageApi.invoicePayments(selectedGarageId, invoice.id) : Promise.resolve([] as InvoicePayment[]),
       ])
       if (requestId !== invoiceRequestId.current || activeGarageId.current !== selectedGarageId) return
       setSelectedInvoice(fresh)
@@ -490,6 +515,24 @@ export default function OperationsWorkspace({ section, garageId }: Props) {
   </section>
   else if (section === 'Bookings') panel = <section className="panel workflow-panel"><h2>Booking lookup</h2><p>Search a booking by its reference. The booking queue is available in the Bookings workspace.</p>{field('Booking ID',bookingId,setBookingId)}<div className="workflow-actions">{button('Load booking',()=>garageApi.booking(garageId!,bookingId),!bookingId)}{button('Confirm booking',()=>garageApi.updateBookingStatus(garageId!,bookingId,'CONFIRMED'),!bookingId)}{button('Cancel booking',()=>garageApi.updateBookingStatus(garageId!,bookingId,'CANCELLED'),!bookingId)}{button('Mark completed',()=>garageApi.updateBookingStatus(garageId!,bookingId,'COMPLETED'),!bookingId)}</div>{field('New start time',transferSchedule,setTransferSchedule,'datetime-local')}{button('Reschedule booking',()=>garageApi.rescheduleBooking(garageId!,bookingId,transferSchedule),!bookingId || !transferSchedule)}</section>
 
+  if ((section === 'Invoices' || section === 'Payments') && billingCapabilityEnabled === false) {
+    panel = <section className="premium-access-panel">
+      <div className="premium-access-crown">✦</div>
+      <span className="premium-access-eyebrow">PREMIUM SUBSCRIPTION</span>
+      <h2>{section === 'Invoices' ? 'Unlock Invoice Management' : 'Unlock Payments & Collections'}</h2>
+      <p>{section === 'Invoices' ? 'Invoice creation, issuing and financial records are not enabled for your current garage plan.' : 'Invoice access and payment collection are not enabled for your current garage plan.'} Upgrade to GaragePilot Premium to unlock this workspace.</p>
+      <div className="premium-access-footnote">Contact GaragePilot support or your account administrator to upgrade your subscription.</div>
+    </section>
+  } else if (section === 'Payments' && billingCapabilityEnabled === true && paymentsCapabilityEnabled === false) {
+    panel = <>
+      <section className="panel workflow-panel">
+        <div className="premium-inline-prompt"><div><span className="premium-access-eyebrow">PREMIUM FEATURE</span><h3>Payment collection requires Premium</h3><p>Your garage can view invoices, but recording and reviewing payments requires the Payments capability.</p></div><span className="premium-access-crown">✦</span></div>
+      </section>
+      <OperationalRegister title="Invoices" description="Invoices available to your garage." count={invoiceRows.length} loading={listLoading} filter={registerFilter} error={listError} emptyMessage="No invoices found for this garage.">
+        {visibleInvoiceRows.map(invoice=><OperationalRegisterRow key={invoice.id} selected={selectedInvoice?.id===invoice.id} onClick={()=>void selectInvoice(invoice)} title={registerJobContexts[invoice.jobCardId]?.customer?.name || `Invoice ${invoice.id.slice(0,8)}`} subtitle={`Job card ${invoice.jobCardId.slice(0,8)} · ${new Date(invoice.createdAt).toLocaleDateString('en-IN')}`} status={invoice.status} total={formatINR(invoice.total)} />)}
+      </OperationalRegister>
+    </>
+  }
   return <div className="workspace">
     <div className="workspace-heading"><div><h2>{heading}</h2><p>{subheading}</p></div></div>
     {!garageId && <div className="api-banner api-banner-error">No active garage membership found for this account.</div>}
